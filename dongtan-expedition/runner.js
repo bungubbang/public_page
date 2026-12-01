@@ -17,8 +17,7 @@ const comboReadout = document.querySelector("#combo");
 const tierFlash = document.querySelector("#tier-flash");
 const comboMeter = document.querySelector("#combo-meter");
 const comboMeterLabel = document.querySelector("#combo-meter-label");
-const laneButtons = [...document.querySelectorAll(".lane-button")];
-const laneValues = [...document.querySelectorAll(".lane-value")];
+const laneButtons = [...document.querySelectorAll(".lane-touch")];
 const intro = document.querySelector("#intro");
 const result = document.querySelector("#result");
 const ranking = document.querySelector("#ranking");
@@ -316,7 +315,6 @@ function paintGate() {
   });
   question.textContent = gate.a + " + " + gate.b + " = ?";
   gateOptions.textContent = "왼쪽 벽 " + gate.options[0] + ", 오른쪽 벽 " + gate.options[1];
-  laneValues.forEach((item, lane) => { item.textContent = String(gate.options[lane]); });
   laneButtons[0].setAttribute("aria-label", "왼쪽 문 " + gate.options[0]);
   laneButtons[1].setAttribute("aria-label", "오른쪽 문 " + gate.options[1]);
 }
@@ -649,7 +647,14 @@ function chooseLane(lane) {
   paintResolved(RunnerRules.confirm(run, elapsed), now);
 }
 
+function placeQuestion() {
+  const hud = document.querySelector(".hud");
+  const top = Math.max(8, Math.round(window.innerHeight / 3 - hud.offsetHeight));
+  course.style.setProperty("--question-top", top + "px");
+}
+
 function measureTrack() {
+  placeQuestion();
   const { width, height } = course.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   track.width = Math.max(1, Math.round(width * dpr));
@@ -773,7 +778,8 @@ document.addEventListener("keydown", event => {
 });
 
 course.addEventListener("pointerdown", event => {
-  if (!run || run.outcome || pauseState !== null || !event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
+  const control = event.target.closest("button");
+  if (!run || run.outcome || pauseState !== null || !event.isPrimary || event.button !== 0 || (control && !control.classList.contains("lane-touch"))) return;
   pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
   course.setPointerCapture(event.pointerId);
 });

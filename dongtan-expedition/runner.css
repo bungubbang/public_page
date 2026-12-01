@@ -50,7 +50,7 @@ button:disabled { cursor: default; }
 button:focus-visible { outline: 2px solid #ffedac; outline-offset: 2px; }
 p, h1, h2 { margin: 0; }
 h1, h2 { font-family: "AppleMyungjo", "Batang", Georgia, serif; }
-.question, .lane-value {
+.question {
   font-family: "Galmuri11", ui-monospace, monospace;
   font-weight: 700;
   -webkit-font-smoothing: none;
@@ -172,8 +172,8 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
 .stage-progress span.is-current { background: #f1c87c; }
 
 .course {
-  --lane-button-height: clamp(52px, 10dvh, 72px);
-  --lane-control-bottom: max(10px, env(safe-area-inset-bottom));
+  --lane-control-bottom: max(16px, env(safe-area-inset-bottom));
+  --question-top: calc(33dvh - 112px);
   position: relative;
   min-height: 0;
   overflow: hidden;
@@ -197,7 +197,9 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
 #track { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 .question-panel {
   position: absolute;
-  inset: clamp(18px, 6%, 56px) 8px auto;
+  top: max(8px, var(--question-top));
+  left: 8px;
+  right: 8px;
   z-index: 2;
   display: grid;
   justify-items: center;
@@ -239,7 +241,7 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
 .verdict {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--lane-control-bottom) + var(--lane-button-height) + 6px);
+  bottom: var(--lane-control-bottom);
   z-index: 4;
   display: grid;
   justify-items: center;
@@ -289,40 +291,34 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
 
 .lane-controls {
   position: absolute;
-  inset: auto 12px var(--lane-control-bottom);
+  inset: 0;
   z-index: 3;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  margin: 0;
+  padding: 0;
   pointer-events: none;
 }
-.lane-controls { gap: 10px; }
-.lane-button {
-  flex: 1;
-  width: auto;
-  height: var(--lane-button-height);
-  display: grid;
-  place-items: center;
+.lane-touch {
+  flex: 1 1 50%;
+  width: 50%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
   padding: 0;
-  border: 2px solid var(--lane-rim);
-  border-radius: var(--btn-radius);
-  box-shadow: var(--btn-shadow);
-  color: var(--lane-text);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: transparent;
+  opacity: 0;
   pointer-events: auto;
 }
-.lane-left {
-  --lane-rim: #f8e2b0;
-  --lane-text: #2a2116;
-  background: linear-gradient(#f3d7a4, #8d6a3e);
+.lane-touch:disabled { opacity: 0; }
+.lane-touch:focus-visible {
+  opacity: 1;
+  background: transparent;
+  box-shadow: inset 0 0 0 3px #ffedac;
 }
-.lane-right {
-  --lane-rim: #d9f6f8;
-  --lane-text: #102226;
-  background: linear-gradient(#c5e6ea, #3f707b);
-}
-.lane-value { font-size: clamp(32px, 10vw, 48px); font-weight: 700; line-height: 1; }
-.lane-button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff6d4, 0 3px 0 #101c18; }
-.lane-button:disabled { opacity: .56; }
 .pause-layer {
   position: absolute;
   inset: 0;
