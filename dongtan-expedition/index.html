@@ -11,12 +11,15 @@
   <script src="runner-art.js" defer></script>
   <script src="runner.js" defer></script>
 </head>
-<body>
+<body data-control="onetap">
   <main class="runner">
     <header class="hud">
       <div class="hud-top">
         <h1><span aria-hidden="true">✦</span>동탄 원정대</h1>
-        <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="true">효과음</button>
+        <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="true" aria-label="효과음 켜짐">
+          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm9.2 3a3.2 3.2 0 0 0-1.7-2.8v5.6A3.2 3.2 0 0 0 13.2 12zM12 5.2v2.1a6.2 6.2 0 0 1 0 9.4v2.1a8.3 8.3 0 0 0 0-13.6z"/></svg>
+          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm12.1 3 2.2-2.2-1.4-1.4L14.7 10.6 12.5 8.4 11.1 9.8 13.3 12l-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4z"/></svg>
+        </button>
       </div>
       <div class="hud-stats">
         <div class="party" id="party" aria-label="원정대 상태"></div>
@@ -37,14 +40,20 @@
         </div>
         <div class="time-track" aria-hidden="true"><div id="time-remaining"></div></div>
       </div>
-      <p class="verdict" id="verdict" role="status" hidden></p>
-      <div class="lane-controls" role="group" aria-label="차선 이동과 답 확인">
-        <button type="button" class="lane-button lane-left" aria-label="왼쪽으로 이동" disabled>
+      <p class="verdict" id="verdict" role="status" hidden>
+        <span class="verdict-pop" id="verdict-pop"></span>
+        <span class="combo" id="combo" hidden></span>
+        <span class="verdict-detail" id="verdict-detail"></span>
+      </p>
+      <div class="lane-controls" role="group" aria-label="문 선택">
+        <button type="button" class="lane-button lane-left" aria-label="왼쪽 문" disabled>
           <span class="lane-arrow" aria-hidden="true"></span>
+          <span class="lane-value"></span>
         </button>
         <button type="button" class="confirm-button" id="confirm" disabled>확인</button>
-        <button type="button" class="lane-button lane-right" aria-label="오른쪽으로 이동" disabled>
+        <button type="button" class="lane-button lane-right" aria-label="오른쪽 문" disabled>
           <span class="lane-arrow" aria-hidden="true"></span>
+          <span class="lane-value"></span>
         </button>
       </div>
     </section>
@@ -59,8 +68,17 @@
         <label><input class="visually-hidden" type="radio" name="difficulty" value="middle"><span><strong>중</strong><small>100까지</small></span></label>
         <label><input class="visually-hidden" type="radio" name="difficulty" value="high" checked><span><strong>상</strong><small>고학년·어른</small></span></label>
       </fieldset>
-      <button type="button" class="sound-toggle intro-sound" id="intro-sound-toggle" aria-pressed="true">효과음 켬</button>
-      <p>좌우 화살표나 스와이프로 차선을 바꾸고, 확인을 눌러 바로 답을 고르세요. 벽에 닿아도 자동으로 판정돼요.</p>
+      <fieldset class="control-picker">
+        <legend>조작</legend>
+        <label><input class="visually-hidden" type="radio" name="control" value="onetap" checked><span><strong>원탭</strong><small>숫자 한 번</small></span></label>
+        <label><input class="visually-hidden" type="radio" name="control" value="classic"><span><strong>클래식</strong><small>이동 후 확인</small></span></label>
+      </fieldset>
+      <button type="button" class="sound-toggle intro-sound" id="intro-sound-toggle" aria-pressed="true" aria-label="효과음 켜짐">
+        <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm9.2 3a3.2 3.2 0 0 0-1.7-2.8v5.6A3.2 3.2 0 0 0 13.2 12zM12 5.2v2.1a6.2 6.2 0 0 1 0 9.4v2.1a8.3 8.3 0 0 0 0-13.6z"/></svg>
+        <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm12.1 3 2.2-2.2-1.4-1.4L14.7 10.6 12.5 8.4 11.1 9.8 13.3 12l-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4z"/></svg>
+        <span class="sound-label">효과음 켜짐</span>
+      </button>
+      <p id="intro-help">숫자 버튼을 누르면 그 문으로 바로 판정해요. 화살표와 스와이프도 쓸 수 있어요.</p>
       <button type="button" class="primary" id="begin">원정 시작</button>
     </div>
   </dialog>
@@ -68,10 +86,13 @@
     <div class="result-inner">
       <p class="result-mode" id="result-mode">난이도 상</p>
       <h2 id="result-title">원정 종료</h2>
+      <p class="stars" id="result-stars" aria-label="별 1개">★☆☆</p>
+      <p class="record-badge" id="record-badge" hidden>기록 경신!</p>
       <div class="result-metrics">
         <div><p class="time-label">도달 단계</p><p class="time-result" id="stage-result">1단계</p></div>
         <div><p class="time-label">버틴 시간</p><p class="time-result" id="time-result">0.0초</p></div>
       </div>
+      <p class="best-record" id="best-record"></p>
       <p class="result-detail" id="result-detail"></p>
       <div class="result-actions">
         <button type="button" class="primary" id="again">다시 달리기</button>
