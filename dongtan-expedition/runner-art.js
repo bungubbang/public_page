@@ -199,7 +199,7 @@ const RunnerArt = (() => {
     box(ctx, x - w * .30, top + h * .22, w * .60, h * .56, skin.dark);
     box(ctx, x - w * .30, top + h * .22, w * .60, 1, skin.rim);
     box(ctx, x - w * .30, top + h * .78, w * .60, 1, skin.rim);
-    ctx.font = `900 ${Math.max(18, Math.min(w * .48, h * .65))}px ui-monospace, monospace`;
+    ctx.font = `400 ${Math.max(18, Math.min(w * .48, h * .65))}px Galmuri11, ui-monospace, monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineWidth = Math.max(2, 4.5 * p.scale);
@@ -489,6 +489,127 @@ const RunnerArt = (() => {
     ctx.restore();
   }
 
+  const FX_POOL = 64;
+  const fx = Array.from({ length: FX_POOL }, () => ({
+    on: 0, x: 0, y: 0, vx: 0, vy: 0, born: 0, life: 1, size: 2, kind: 0, color: "#fff", rot: 0,
+  }));
+  const fxReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const fxPalette = {
+    j: ["#ffb94e", "#fff1b3", "#ffe08a"],
+    s: ["#63efb0", "#dcffd5", "#b8ffe0"],
+    y: ["#65c9ff", "#dcf9ff", "#9ad8ff"],
+    stone: ["#c4b39a", "#8d7760", "#efe2c4"],
+    dust: ["#d9cbb4", "#8a7b68", "#f3ead8"],
+    party: ["#ffe08a", "#ff8a4a", "#7ad7ff", "#b6ff8a", "#fff6d4"],
+  };
+  let fxCursor = 0;
+  let fxSeen = -1;
+  let fxClear = false;
+  let fxCombo = 0;
+
+  function setCombo(n) { fxCombo = n; }
+
+  function fxSpawn(x, y, vx, vy, born, life, size, kind, color, rot) {
+    const spec = fx[fxCursor];
+    fxCursor = (fxCursor + 1) % FX_POOL;
+    spec.on = 1;
+    spec.x = x;
+    spec.y = y;
+    spec.vx = vx;
+    spec.vy = vy;
+    spec.born = born;
+    spec.life = life;
+    spec.size = size;
+    spec.kind = kind;
+    spec.color = color;
+    spec.rot = rot;
+  }
+
+  function fxBurst(x, y, born, count, colors, kind, speed) {
+    if (fxReduce.matches) return;
+    const n = Math.min(18, count);
+    for (let i = 0; i < n; i += 1) {
+      const angle = seed(i + kind * 17, 41) * Math.PI * 2;
+      const velocity = speed * (.4 + seed(i, 53 + kind));
+      fxSpawn(
+        x, y,
+        Math.cos(angle) * velocity,
+        Math.sin(angle) * velocity - speed * .25,
+        born,
+        380 + (i % 5) * 50,
+        2 + (i % 4) + kind * .4,
+        kind,
+        colors[i % colors.length],
+        angle,
+      );
+    }
+  }
+
+  function fxTierCount() {
+    return Math.min(18, 8 + Math.min(5, fxCombo) * 2);
+  }
+
+  function fxWatch(run) {
+    if (!run) return;
+    if (!run.last) fxClear = false;
+    const recent = run.last;
+    if (recent && recent.at !== fxSeen) {
+      fxSeen = recent.at;
+      if (recent.kind === "right") {
+        const origin = point(approachDepth(recent.approach), recent.lane === 0 ? -.49 : .49);
+        const colors = fxPalette[recent.caster] || fxPalette.j;
+        const count = fxTierCount();
+        fxBurst(origin.x, origin.y - 18, recent.at, Math.ceil(count * .55), fxPalette.stone, 0, 64 + fxCombo * 3);
+        fxBurst(origin.x, origin.y - 26, recent.at, Math.ceil(count * .45), colors, 1, 78 + fxCombo * 4);
+      } else {
+        const origin = point(HERO_DEPTH, recent.lane === 0 ? -.49 : .49);
+        fxBurst(origin.x, origin.y - 8, recent.at, 10, fxPalette.dust, 3, 46);
+      }
+    }
+    if (run.outcome === "clear" && !fxClear) {
+      fxClear = true;
+      for (let i = 0; i < 5; i += 1) fxBurst(70 + i * 70, 28, run.endedAt, 4, fxPalette.party, 2, 36);
+    }
+  }
+
+  function fxShock(ctx, recent, timeSince) {
+    if (!recent || recent.kind !== "right" || timeSince >= 220) return;
+    const origin = point(approachDepth(recent.approach), recent.lane === 0 ? -.49 : .49);
+    const t = timeSince / 220;
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * .75;
+    ctx.strokeStyle = "#fff6d0";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(origin.x, origin.y - 18, 8 + t * (16 + Math.min(fxCombo, 10) * 2), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function fxDraw(ctx, elapsed) {
+    for (let i = 0; i < FX_POOL; i += 1) {
+      const spec = fx[i];
+      if (!spec.on) continue;
+      const t = (elapsed - spec.born) / spec.life;
+      if (t < 0 || t >= 1) {
+        spec.on = 0;
+        continue;
+      }
+      const x = spec.x + spec.vx * t;
+      const y = spec.y + spec.vy * t + 46 * t * t;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.translate(x, y);
+      ctx.rotate(spec.rot + t * 2);
+      ctx.fillStyle = spec.color;
+      if (spec.kind === 1) star(ctx, 0, 0, spec.size * (1 - t * .35), spec.color);
+      else {
+        ctx.fillRect(-spec.size, -spec.size * .6, spec.size * 2, spec.size * 1.2);
+      }
+      ctx.restore();
+    }
+  }
+
   function paint(canvas, run, elapsed, theme) {
     const ctx = canvas.getContext("2d");
     ctx.setTransform(canvas.width / VIEW.width, 0, 0, canvas.height / VIEW.height, 0, 0);
@@ -513,6 +634,11 @@ const RunnerArt = (() => {
     if (volley) drawVolley(ctx, volley, elapsed);
     if (recent?.kind === "right") breakWall(ctx, recent, strike);
     else if (recent?.fallen) collide(ctx, recent, timeSince / COLLISION_MS);
+    fxWatch(run);
+    if (!fxReduce.matches) {
+      fxShock(ctx, recent, timeSince);
+      fxDraw(ctx, elapsed);
+    }
   }
 
   function intro(canvas) {
@@ -521,5 +647,5 @@ const RunnerArt = (() => {
     Object.keys(actors).forEach((id, i) => sprite(ctx, id, 90 + i * 178, 292 + (i === 1 ? 10 : 0), 3.46, 0, 0, INTRO_BODY_SCALE_X));
   }
 
-  return { VIEW, actors, ready, paint, intro };
+  return { VIEW, actors, ready, paint, intro, setCombo };
 })();

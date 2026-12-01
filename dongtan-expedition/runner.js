@@ -14,17 +14,27 @@ const verdict = document.querySelector("#verdict");
 const verdictPop = document.querySelector("#verdict-pop");
 const verdictDetail = document.querySelector("#verdict-detail");
 const comboReadout = document.querySelector("#combo");
+const tierFlash = document.querySelector("#tier-flash");
+const comboMeter = document.querySelector("#combo-meter");
+const comboMeterLabel = document.querySelector("#combo-meter-label");
 const laneButtons = [...document.querySelectorAll(".lane-button")];
 const laneValues = [...document.querySelectorAll(".lane-value")];
-const confirmButton = document.querySelector("#confirm");
 const intro = document.querySelector("#intro");
 const result = document.querySelector("#result");
+const ranking = document.querySelector("#ranking");
+const pauseLayer = document.querySelector("#pause-layer");
+const pauseButton = document.querySelector("#pause-toggle");
+const homeButton = document.querySelector("#home-toggle");
 const soundToggles = [document.querySelector("#sound-toggle"), document.querySelector("#intro-sound-toggle")];
-const helpText = document.querySelector("#intro-help");
+const nameForm = document.querySelector("#name-form");
+const nameInput = document.querySelector("#runner-name");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const SETTINGS_KEY = "dongtan-expedition-settings";
 const RECORDS_KEY = "dongtan-expedition-records";
+const BOARD_KEY = "dongtan-expedition-board";
 const LANE_COMMIT_MS = 1000;
+const COMBO_MARKS = [2, 3, 5, 7, 10];
+const DIFFICULTIES = ["low", "middle", "high"];
 
 const members = Object.entries(RunnerArt.actors).map(([id, actor]) => {
   const item = document.createElement("span");
@@ -54,9 +64,16 @@ let frameId = null;
 let soundOn = true;
 let audio = null;
 let displayedTenths = -1;
-let controlMode = "onetap";
 let combo = 0;
+let brokeCombo = false;
+let pauseState = null;
+let countdownTimer = null;
+let pendingEntry = null;
+let savedThisRun = false;
+let board = { low: [], middle: [], high: [] };
+let rankTab = "high";
 const resultDelay = 900;
+const verdictLife = 620;
 
 const effects = {
   select: [[540, 790, .085, 0, "triangle", .055]],
@@ -65,6 +82,11 @@ const effects = {
   y: [[275, 100, .12, 0, "sawtooth", .095], [1100, 210, .15, .07, "triangle", .095], [180, 49, .20, .11, "square", .075]],
   wrong: [[175, 54, .13, .11, "square", .09], [82, 42, .17, .11, "triangle", .15], [365, 97, .28, .25, "triangle", .09]],
   begin: [[430, 630, .13, 0, "triangle", .08], [620, 930, .18, .09, "triangle", .08]],
+  combo1: [[880, 1320, .07, 0, "sine", .045]],
+  combo2: [[660, 990, .06, 0, "triangle", .045], [990, 1320, .08, .05, "sine", .04]],
+  combo3: [[740, 1180, .07, 0, "square", .035], [1180, 1560, .08, .06, "triangle", .045]],
+  combo4: [[520, 880, .06, 0, "sawtooth", .03], [1040, 1560, .09, .05, "triangle", .045]],
+  combo5: [[880, 1320, .06, 0, "sine", .045], [1320, 1760, .07, .05, "triangle", .04], [1760, 2200, .08, .1, "sine", .035]],
 };
 
 function readStore(key) {
@@ -85,27 +107,121 @@ function writeStore(key, value) {
   }
 }
 
+function cleanName(value) {
+  const text = String(value ?? "").replace(/[\s\u0000-\u001f]+/g, " ").trim().slice(0, 8);
+  return text || "원정대";
+}
+
+function normalizeEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const stage = Number(entry.stage);
+  const time = Number(entry.time);
+  const survivors = Number(entry.survivors);
+  if (!Number.isFinite(stage) || !Number.isFinite(time) || !Number.isFinite(survivors)) return null;
+  return {
+    name: cleanName(entry.name),
+    stage: Math.max(1, Math.round(stage)),
+    time: Math.max(0, time),
+    survivors: Math.max(0, Math.min(3, Math.round(survivors))),
+    cleared: entry.cleared === true,
+    at: Number.isFinite(Number(entry.at)) ? Number(entry.at) : 0,
+  };
+}
+
+function compareEntries(a, b) {
+  if (a.stage !== b.stage) return b.stage - a.stage;
+  if (a.cleared !== b.cleared) return a.cleared ? -1 : 1;
+  if (a.cleared) {
+    if (a.time !== b.time) return a.time - b.time;
+  } else {
+    if (a.survivors !== b.survivors) return b.survivors - a.survivors;
+    if (a.time !== b.time) return b.time - a.time;
+  }
+  return a.at - b.at;
+}
+
+function loadBoard() {
+  const stored = readStore(BOARD_KEY);
+  const legacy = readStore(RECORDS_KEY);
+  const next = { low: [], middle: [], high: [] };
+  for (const diff of DIFFICULTIES) {
+    const list = Array.isArray(stored[diff]) ? stored[diff] : [];
+    next[diff] = list.map(normalizeEntry).filter(Boolean).sort(compareEntries).slice(0, 10);
+    const old = legacy[diff];
+    if (!next[diff].length && old && Number.isFinite(Number(old.stage)) && Number.isFinite(Number(old.time))) {
+      const migrated = normalizeEntry({ name: "원정대", stage: old.stage, time: old.time, survivors: 1, cleared: false, at: 0 });
+      if (migrated) next[diff] = [migrated];
+    }
+  }
+  board = next;
+  writeStore(BOARD_KEY, board);
+}
+
+function qualifies(diff, entry) {
+  const list = board[diff];
+  if (list.length < 10) return true;
+  return compareEntries(entry, list[list.length - 1]) < 0;
+}
+
+function prospectiveRank(diff, entry) {
+  return board[diff].concat(entry).sort(compareEntries).indexOf(entry) + 1;
+}
+
+function insertEntry(diff, entry) {
+  board[diff] = board[diff].concat(entry).sort(compareEntries).slice(0, 10);
+  writeStore(BOARD_KEY, board);
+  return board[diff].indexOf(entry) + 1;
+}
+
+function bestText(diff) {
+  const top = board[diff][0];
+  if (!top) return "최고 기록 없음";
+  return "최고 기록 " + (top.cleared ? "완주" : top.stage + "단계") + " · " + formatTime(top.time);
+}
+
+function badgeText(rank) {
+  return rank === 1 ? "신기록 · 1위" : rank + "위";
+}
+
+function fillRankList(list, entries) {
+  list.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement("li");
+    empty.className = "is-empty";
+    empty.textContent = "아직 기록이 없어요";
+    list.append(empty);
+    return;
+  }
+  entries.forEach((entry, index) => {
+    const item = document.createElement("li");
+    const number = document.createElement("span");
+    number.className = "rank-no";
+    number.textContent = String(index + 1);
+    const name = document.createElement("span");
+    name.textContent = entry.name;
+    const detail = document.createElement("span");
+    detail.className = "rank-detail";
+    detail.textContent = (entry.cleared ? "완주" : entry.stage + "단계")
+      + " · " + formatTime(entry.time) + " · 생존 " + entry.survivors;
+    item.append(number, name, detail);
+    list.append(item);
+  });
+}
+
+function paintRankTabs() {
+  document.querySelectorAll(".rank-tabs button").forEach(button => {
+    const selected = button.dataset.board === rankTab;
+    button.setAttribute("aria-selected", String(selected));
+  });
+  fillRankList(document.querySelector("#rank-list"), board[rankTab] || []);
+}
+
 function currentDifficulty() {
   return document.querySelector('[name="difficulty"]:checked').value;
 }
 
 function persistSettings() {
-  writeStore(SETTINGS_KEY, {
-    difficulty: currentDifficulty(),
-    control: controlMode,
-    sound: soundOn,
-  });
-}
-
-function applyControlMode() {
-  document.body.dataset.control = controlMode;
-  helpText.textContent = controlMode === "onetap"
-    ? "숫자 버튼을 누르면 그 문으로 바로 판정해요. 화살표와 스와이프도 쓸 수 있어요."
-    : "화살표나 스와이프로 차선을 고른 뒤 확인을 누르세요. 벽에 닿아도 자동으로 판정돼요.";
-  if (!run) {
-    laneButtons[0].setAttribute("aria-label", controlMode === "onetap" ? "왼쪽 문" : "왼쪽으로 이동");
-    laneButtons[1].setAttribute("aria-label", controlMode === "onetap" ? "오른쪽 문" : "오른쪽으로 이동");
-  }
+  writeStore(SETTINGS_KEY, { difficulty: currentDifficulty(), sound: soundOn });
 }
 
 function loadSettings() {
@@ -113,11 +229,7 @@ function loadSettings() {
   if (saved.difficulty && document.querySelector('[name="difficulty"][value="' + saved.difficulty + '"]')) {
     document.querySelector('[name="difficulty"][value="' + saved.difficulty + '"]').checked = true;
   }
-  if (saved.control === "classic" || saved.control === "onetap") controlMode = saved.control;
-  const selectedControl = document.querySelector('[name="control"][value="' + controlMode + '"]');
-  if (selectedControl) selectedControl.checked = true;
   if (typeof saved.sound === "boolean") soundOn = saved.sound;
-  applyControlMode();
   paintSound();
 }
 
@@ -131,14 +243,16 @@ function unlockAudio() {
 
 function playSound(effect) {
   if (!soundOn || !audio || audio.state === "closed") return;
+  const notes = effects[effect];
+  if (!notes) return;
   const origin = audio.currentTime + .015;
-  for (const [start, end, length, offset, type, loudness] of effects[effect]) {
+  for (const [start, end, length, offset, type, loudness] of notes) {
     const at = origin + offset;
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(start, at);
-    oscillator.frequency.exponentialRampToValueAtTime(end, at + length);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, end), at + length);
     gain.gain.setValueAtTime(.0001, at);
     gain.gain.exponentialRampToValueAtTime(loudness, at + .022);
     gain.gain.exponentialRampToValueAtTime(.0001, at + length);
@@ -163,6 +277,12 @@ function paintSound() {
   });
 }
 
+function setRunControls(active) {
+  pauseButton.disabled = !active;
+  homeButton.disabled = !active;
+  if (!active) pauseButton.setAttribute("aria-pressed", "false");
+}
+
 function paintMembers() {
   const alive = run?.alive ?? Object.keys(RunnerArt.actors);
   for (const item of members) {
@@ -175,10 +295,9 @@ function paintMembers() {
 
 function paintLanes(elapsed) {
   const activeLane = RunnerRules.laneAt(run, elapsed);
-  const ready = RunnerRules.canConfirm(run, elapsed);
-  confirmButton.disabled = !ready;
+  const ready = RunnerRules.canConfirm(run, elapsed) && pauseState === null;
   laneButtons.forEach((button, lane) => {
-    button.disabled = !!run.outcome || (controlMode === "onetap" && !ready);
+    button.disabled = !!run.outcome || !ready;
     const pressed = String(activeLane === lane);
     if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
   });
@@ -198,13 +317,8 @@ function paintGate() {
   question.textContent = gate.a + " + " + gate.b + " = ?";
   gateOptions.textContent = "왼쪽 벽 " + gate.options[0] + ", 오른쪽 벽 " + gate.options[1];
   laneValues.forEach((item, lane) => { item.textContent = String(gate.options[lane]); });
-  if (controlMode === "onetap") {
-    laneButtons[0].setAttribute("aria-label", "왼쪽 문 " + gate.options[0]);
-    laneButtons[1].setAttribute("aria-label", "오른쪽 문 " + gate.options[1]);
-  } else {
-    laneButtons[0].setAttribute("aria-label", "왼쪽으로 이동");
-    laneButtons[1].setAttribute("aria-label", "오른쪽으로 이동");
-  }
+  laneButtons[0].setAttribute("aria-label", "왼쪽 문 " + gate.options[0]);
+  laneButtons[1].setAttribute("aria-label", "오른쪽 문 " + gate.options[1]);
 }
 
 function formatTime(elapsed) {
@@ -224,6 +338,23 @@ function paintTime(elapsed) {
   timeBar.parentElement.classList.toggle("is-critical", !run.outcome && msLeft <= 1000 && msLeft > 0);
 }
 
+function comboTier(n) {
+  let tier = 0;
+  for (const mark of COMBO_MARKS) if (n >= mark) tier += 1;
+  return tier;
+}
+
+function paintComboMeter() {
+  const tier = comboTier(combo);
+  if (combo < 2) {
+    comboMeter.hidden = true;
+    return;
+  }
+  comboMeter.hidden = false;
+  comboMeter.dataset.tier = String(tier);
+  comboMeterLabel.textContent = "x" + combo;
+}
+
 function shakeScreen() {
   if (reduceMotion.matches) return;
   course.classList.remove("is-shaking");
@@ -238,22 +369,29 @@ function buzzWrong() {
 
 function showEvent(event) {
   const correct = event.kind === "right";
+  const tier = comboTier(combo);
   verdictPop.textContent = correct ? "정답!" : "앗!";
+  verdict.dataset.kind = event.kind;
+  verdict.dataset.tier = String(correct ? tier : 0);
+  verdict.dataset.break = String(!correct && brokeCombo);
+  tierFlash.hidden = !(correct && COMBO_MARKS.includes(combo));
   if (correct) {
     const actor = RunnerArt.actors[event.caster];
     verdictDetail.textContent = actor.name + " · " + actor.skill + "로 마지막 타격!";
     comboReadout.hidden = combo < 2;
     comboReadout.textContent = "x" + combo + " 연속";
     playSound(event.caster);
+    if (tier > 0) playSound("combo" + tier);
   } else {
     const actor = RunnerArt.actors[event.fallen];
     verdictDetail.textContent = "오답 · " + actor.name + " 탈락 · 정답 " + event.total;
-    comboReadout.hidden = true;
+    comboReadout.hidden = !brokeCombo;
+    comboReadout.textContent = "콤보 끊김";
     playSound("wrong");
     shakeScreen();
     buzzWrong();
   }
-  verdict.dataset.kind = event.kind;
+  paintComboMeter();
   verdict.hidden = false;
   verdict.classList.remove("is-shown");
   void verdict.offsetWidth;
@@ -265,7 +403,15 @@ function elapsedAt(now) {
 }
 
 function noteEvents(events) {
-  for (const event of events) combo = event.kind === "right" ? combo + 1 : 0;
+  brokeCombo = false;
+  for (const event of events) {
+    if (event.kind === "right") combo += 1;
+    else {
+      brokeCombo = combo >= 2;
+      combo = 0;
+    }
+  }
+  RunnerArt.setCombo(combo);
 }
 
 function paintResolved(events, now) {
@@ -282,12 +428,6 @@ function settle(now) {
   if (!run.outcome) paintResolved(RunnerRules.advance(run, elapsedAt(now)), now);
 }
 
-function confirmAnswer() {
-  if (!run || hiddenAt !== null || result.open) return;
-  const now = performance.now();
-  paintResolved(RunnerRules.confirm(run, elapsedAt(now)), now);
-}
-
 function starsFor(runState) {
   const total = RunnerRules.MODES[runState.difficulty].levels.length;
   const stage = runState.last.stage + 1;
@@ -296,10 +436,17 @@ function starsFor(runState) {
   return 1;
 }
 
-function recordBeats(stage, time, best) {
-  if (!best || typeof best.stage !== "number" || typeof best.time !== "number") return true;
-  if (stage !== best.stage) return stage > best.stage;
-  return time > best.time;
+function commitScore() {
+  if (!pendingEntry || savedThisRun || !run) return;
+  pendingEntry.name = cleanName(nameInput.value);
+  const rank = insertEntry(run.difficulty, pendingEntry);
+  savedThisRun = true;
+  nameForm.hidden = true;
+  const badge = document.querySelector("#rank-badge");
+  badge.hidden = false;
+  badge.textContent = badgeText(rank);
+  fillRankList(document.querySelector("#result-rank"), board[run.difficulty]);
+  document.querySelector("#best-record").textContent = bestText(run.difficulty);
 }
 
 function showResult() {
@@ -315,52 +462,156 @@ function showResult() {
   const stars = document.querySelector("#result-stars");
   stars.textContent = "★".repeat(starCount) + "☆".repeat(3 - starCount);
   stars.setAttribute("aria-label", "별 " + starCount + "개");
-  const records = readStore(RECORDS_KEY);
-  const previous = records[run.difficulty];
-  const beaten = recordBeats(stage, time, previous);
-  const best = beaten ? { stage, time } : previous;
-  if (beaten) {
-    records[run.difficulty] = best;
-    writeStore(RECORDS_KEY, records);
+  pendingEntry = normalizeEntry({
+    name: "원정대",
+    stage,
+    time,
+    survivors: run.alive.length,
+    cleared: win,
+    at: Date.now(),
+  });
+  savedThisRun = false;
+  const onBoard = pendingEntry && qualifies(run.difficulty, pendingEntry);
+  const badge = document.querySelector("#rank-badge");
+  if (onBoard) {
+    nameInput.value = "원정대";
+    nameForm.hidden = false;
+    badge.hidden = false;
+    badge.textContent = badgeText(prospectiveRank(run.difficulty, pendingEntry));
+  } else {
+    pendingEntry = null;
+    nameForm.hidden = true;
+    badge.hidden = true;
   }
-  const badge = document.querySelector("#record-badge");
-  badge.hidden = !beaten;
-  document.querySelector("#best-record").textContent = best
-    ? "최고 기록 " + best.stage + "단계 · " + formatTime(best.time)
-    : "";
+  fillRankList(document.querySelector("#result-rank"), board[run.difficulty]);
+  const showing = onBoard && prospectiveRank(run.difficulty, pendingEntry) === 1 ? pendingEntry : board[run.difficulty][0];
+  document.querySelector("#best-record").textContent = showing
+    ? "최고 기록 " + (showing.cleared ? "완주" : showing.stage + "단계") + " · " + formatTime(showing.time)
+    : "최고 기록 없음";
+  setRunControls(false);
   result.showModal();
-  document.querySelector("#again").focus();
+  if (onBoard) nameInput.focus();
+  else document.querySelector("#again").focus();
 }
 
 function requestFrame() {
-  if (frameId === null) frameId = requestAnimationFrame(frame);
+  if (frameId === null && pauseState === null) frameId = requestAnimationFrame(frame);
 }
 
 function frame(now) {
   frameId = null;
-  if (!run || hiddenAt !== null || result.open) return;
+  if (!run || hiddenAt !== null || pauseState !== null || result.open) return;
   settle(now);
   const elapsed = run.endedAt ?? elapsedAt(now);
   const animationEnd = endedOnScreenAt === null ? 0 : now - endedOnScreenAt;
   paintTime(elapsed);
   paintLanes(elapsed);
   RunnerArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
-  if (run.last && elapsed + animationEnd - run.last.at > resultDelay) verdict.hidden = true;
+  if (run.last && elapsed + animationEnd - run.last.at > verdictLife) verdict.hidden = true;
   if (endedOnScreenAt !== null && animationEnd >= resultDelay) showResult();
   else requestFrame();
 }
 
+function clearCountdown() {
+  if (countdownTimer !== null) clearTimeout(countdownTimer);
+  countdownTimer = null;
+}
+
+function showPause(mode, count) {
+  pauseLayer.hidden = false;
+  const counting = mode === "count";
+  document.querySelector("#pause-heading").hidden = counting;
+  document.querySelector("#pause-note").hidden = mode !== "confirm";
+  const countEl = document.querySelector("#pause-count");
+  countEl.hidden = !counting;
+  if (counting) countEl.textContent = String(count);
+  document.querySelector("#pause-actions").hidden = mode !== "menu";
+  document.querySelector("#home-actions").hidden = mode !== "confirm";
+  pauseButton.setAttribute("aria-pressed", "true");
+  laneButtons.forEach(button => { button.disabled = true; });
+}
+
+function hidePause() {
+  pauseLayer.hidden = true;
+  pauseButton.setAttribute("aria-pressed", "false");
+}
+
+function pauseRun() {
+  if (!run || result.open || intro.open) return;
+  clearCountdown();
+  if (hiddenAt === null) {
+    hiddenAt = performance.now();
+    pointer = null;
+    if (frameId !== null) {
+      cancelAnimationFrame(frameId);
+      frameId = null;
+    }
+  }
+  pauseState = "menu";
+  showPause("menu");
+}
+
+function askHome() {
+  if (!run || result.open || intro.open) return;
+  pauseRun();
+  pauseState = "confirm";
+  showPause("confirm");
+}
+
+function finishResume() {
+  clearCountdown();
+  const now = performance.now();
+  const hiddenFor = hiddenAt === null ? 0 : now - hiddenAt;
+  pausedMs += hiddenFor;
+  if (endedOnScreenAt !== null) endedOnScreenAt += hiddenFor;
+  hiddenAt = null;
+  pauseState = null;
+  hidePause();
+  if (run && !run.outcome) paintLanes(elapsedAt(now));
+  requestFrame();
+}
+
+function startCountdown() {
+  if (!run || pauseState === null) return;
+  clearCountdown();
+  pauseState = "count";
+  let step = 3;
+  const tick = () => {
+    countdownTimer = null;
+    if (document.hidden) {
+      pauseState = "menu";
+      showPause("menu");
+      return;
+    }
+    if (step <= 0) {
+      finishResume();
+      return;
+    }
+    showPause("count", step);
+    step -= 1;
+    countdownTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+
 function begin() {
+  commitScore();
   unlockAudio();
   playSound("begin");
   if (intro.open) intro.close();
   if (result.open) result.close();
-  controlMode = document.querySelector('[name="control"]:checked').value;
-  applyControlMode();
+  if (ranking.open) ranking.close();
+  clearCountdown();
+  pauseState = null;
+  hidePause();
   persistSettings();
-  const difficulty = currentDifficulty();
-  run = RunnerRules.start(Math.random, difficulty);
+  run = RunnerRules.start(Math.random, currentDifficulty());
   combo = 0;
+  brokeCombo = false;
+  pendingEntry = null;
+  savedThisRun = false;
+  RunnerArt.setCombo(0);
+  paintComboMeter();
   startedAt = performance.now();
   pausedMs = 0;
   hiddenAt = null;
@@ -369,6 +620,7 @@ function begin() {
   questionPanel.hidden = false;
   verdict.hidden = true;
   course.classList.remove("is-shaking");
+  setRunControls(true);
   paintMembers();
   paintGate();
   paintTime(0);
@@ -376,21 +628,8 @@ function begin() {
   requestFrame();
 }
 
-function steer(lane) {
-  if (!run || run.outcome || hiddenAt !== null) return;
-  const now = performance.now();
-  settle(now);
-  if (!RunnerRules.move(run, lane, elapsedAt(now))) return;
-  unlockAudio();
-  playSound("select");
-}
-
 function chooseLane(lane) {
-  if (controlMode !== "onetap") {
-    steer(lane);
-    return;
-  }
-  if (!run || run.outcome || hiddenAt !== null || result.open) return;
+  if (!run || run.outcome || hiddenAt !== null || pauseState !== null || result.open) return;
   const now = performance.now();
   settle(now);
   if (run.outcome) return;
@@ -410,35 +649,92 @@ function measureTrack() {
 }
 
 function returnToIntro() {
+  commitScore();
+  clearCountdown();
+  pauseState = null;
+  hidePause();
   result.close();
   run = null;
   combo = 0;
-  confirmButton.disabled = true;
+  brokeCombo = false;
+  RunnerArt.setCombo(0);
+  paintComboMeter();
   laneButtons.forEach(button => {
     button.disabled = true;
     button.removeAttribute("aria-pressed");
   });
   stages.forEach(item => item.classList.remove("is-past", "is-current"));
-  const totalStages = RunnerRules.MODES[currentDifficulty()].levels.length;
-  stageCount.textContent = "1 / " + totalStages + " 단계";
+  stageCount.textContent = "1 / " + RunnerRules.MODES[currentDifficulty()].levels.length + " 단계";
   clock.textContent = formatTime(0);
   displayedTenths = -1;
   course.dataset.theme = "forest";
   course.classList.remove("is-shaking");
   questionPanel.hidden = true;
   verdict.hidden = true;
+  setRunControls(false);
   paintMembers();
-  applyControlMode();
   measureTrack();
   intro.showModal();
   document.querySelector('[name="difficulty"]:checked').focus();
 }
 
+function abandonRun() {
+  pendingEntry = null;
+  savedThisRun = true;
+  clearCountdown();
+  pauseState = null;
+  hidePause();
+  run = null;
+  combo = 0;
+  RunnerArt.setCombo(0);
+  paintComboMeter();
+  laneButtons.forEach(button => {
+    button.disabled = true;
+    button.removeAttribute("aria-pressed");
+  });
+  stages.forEach(item => item.classList.remove("is-past", "is-current"));
+  stageCount.textContent = "1 / " + RunnerRules.MODES[currentDifficulty()].levels.length + " 단계";
+  clock.textContent = formatTime(0);
+  displayedTenths = -1;
+  course.dataset.theme = "forest";
+  questionPanel.hidden = true;
+  verdict.hidden = true;
+  setRunControls(false);
+  paintMembers();
+  measureTrack();
+  intro.showModal();
+  document.querySelector("#begin").focus();
+}
+
 laneButtons.forEach((button, lane) => button.addEventListener("click", () => chooseLane(lane)));
-confirmButton.addEventListener("click", confirmAnswer);
 document.querySelector("#begin").addEventListener("click", begin);
 document.querySelector("#again").addEventListener("click", begin);
 document.querySelector("#change-mode").addEventListener("click", returnToIntro);
+pauseButton.addEventListener("click", pauseRun);
+homeButton.addEventListener("click", askHome);
+document.querySelector("#resume-run").addEventListener("click", startCountdown);
+document.querySelector("#pause-home").addEventListener("click", askHome);
+document.querySelector("#home-yes").addEventListener("click", abandonRun);
+document.querySelector("#home-no").addEventListener("click", () => {
+  pauseState = "menu";
+  showPause("menu");
+});
+nameForm.addEventListener("submit", event => {
+  event.preventDefault();
+  commitScore();
+});
+document.querySelector("#open-ranking").addEventListener("click", () => {
+  rankTab = currentDifficulty();
+  paintRankTabs();
+  ranking.showModal();
+});
+document.querySelector("#close-ranking").addEventListener("click", () => ranking.close());
+document.querySelectorAll(".rank-tabs button").forEach(button => {
+  button.addEventListener("click", () => {
+    rankTab = button.dataset.board;
+    paintRankTabs();
+  });
+});
 soundToggles.forEach(control => control.addEventListener("click", () => {
   soundOn = !soundOn;
   paintSound();
@@ -454,28 +750,21 @@ document.querySelectorAll('[name="difficulty"]').forEach(input => {
     if (!run) stageCount.textContent = "1 / " + RunnerRules.MODES[input.value].levels.length + " 단계";
   });
 });
-document.querySelectorAll('[name="control"]').forEach(input => {
-  input.addEventListener("change", () => {
-    controlMode = input.value;
-    applyControlMode();
-    persistSettings();
-  });
-});
 
-[intro, result].forEach(dialog => dialog.addEventListener("cancel", event => event.preventDefault()));
+[intro, result, ranking].forEach(dialog => dialog.addEventListener("cancel", event => event.preventDefault()));
 document.addEventListener("keydown", event => {
-  if (intro.open || result.open || event.repeat) return;
+  if (intro.open || result.open || ranking.open || pauseState !== null || event.repeat) return;
   if (event.key === "ArrowLeft" || event.key === "1") {
     event.preventDefault();
-    steer(0);
+    chooseLane(0);
   } else if (event.key === "ArrowRight" || event.key === "2") {
     event.preventDefault();
-    steer(1);
+    chooseLane(1);
   }
 });
 
 course.addEventListener("pointerdown", event => {
-  if (!run || run.outcome || !event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
+  if (!run || run.outcome || pauseState !== null || !event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
   pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
   course.setPointerCapture(event.pointerId);
 });
@@ -484,34 +773,28 @@ course.addEventListener("pointerup", event => {
   const dx = event.clientX - pointer.x;
   const dy = event.clientY - pointer.y;
   pointer = null;
-  if (Math.abs(dx) >= 22 && Math.abs(dx) > Math.abs(dy)) steer(dx < 0 ? 0 : 1);
+  if (pauseState !== null) return;
+  if (Math.abs(dx) >= 22 && Math.abs(dx) > Math.abs(dy)) chooseLane(dx < 0 ? 0 : 1);
   else if (Math.hypot(dx, dy) < 14) {
     const area = course.getBoundingClientRect();
-    steer(event.clientX < area.left + area.width / 2 ? 0 : 1);
+    chooseLane(event.clientX < area.left + area.width / 2 ? 0 : 1);
   }
 });
 course.addEventListener("pointercancel", () => { pointer = null; });
 document.addEventListener("visibilitychange", () => {
-  if (!run || result.open) return;
-  const now = performance.now();
-  if (document.hidden) {
-    hiddenAt = now;
-    pointer = null;
-  } else if (hiddenAt !== null) {
-    const hiddenFor = now - hiddenAt;
-    pausedMs += hiddenFor;
-    if (endedOnScreenAt !== null) endedOnScreenAt += hiddenFor;
-    hiddenAt = null;
-    requestFrame();
-  }
+  if (!run || result.open || intro.open) return;
+  if (document.hidden) pauseRun();
 });
 course.addEventListener("animationend", event => {
   if (event.animationName === "screen-shake") course.classList.remove("is-shaking");
 });
 
 new ResizeObserver(measureTrack).observe(course);
+loadBoard();
 loadSettings();
 paintMembers();
+setRunControls(false);
+if (document.fonts?.load) document.fonts.load("32px Galmuri11").catch(() => {});
 RunnerArt.ready.then(() => {
   RunnerArt.intro(document.querySelector("#intro-party"));
   if (!run) measureTrack();

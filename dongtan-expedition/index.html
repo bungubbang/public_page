@@ -11,18 +11,32 @@
   <script src="runner-art.js" defer></script>
   <script src="runner.js" defer></script>
 </head>
-<body data-control="onetap">
+<body>
   <main class="runner">
     <header class="hud">
       <div class="hud-top">
         <h1><span aria-hidden="true">✦</span>동탄 원정대</h1>
-        <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="true" aria-label="효과음 켜짐">
-          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm9.2 3a3.2 3.2 0 0 0-1.7-2.8v5.6A3.2 3.2 0 0 0 13.2 12zM12 5.2v2.1a6.2 6.2 0 0 1 0 9.4v2.1a8.3 8.3 0 0 0 0-13.6z"/></svg>
-          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm12.1 3 2.2-2.2-1.4-1.4L14.7 10.6 12.5 8.4 11.1 9.8 13.3 12l-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4z"/></svg>
-        </button>
+        <div class="hud-actions">
+          <button type="button" id="pause-toggle" class="icon-button" aria-label="일시정지" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.2v14H7zm6.8 0H17v14h-3.2z"/></svg>
+          </button>
+          <button type="button" id="home-toggle" class="icon-button" aria-label="홈으로" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-5.2v-6.2H10.2V21H5a1 1 0 0 1-1-1z"/></svg>
+          </button>
+          <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="true" aria-label="효과음 켜짐">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm9.2 3a3.2 3.2 0 0 0-1.7-2.8v5.6A3.2 3.2 0 0 0 13.2 12zM12 5.2v2.1a6.2 6.2 0 0 1 0 9.4v2.1a8.3 8.3 0 0 0 0-13.6z"/></svg>
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm12.1 3 2.2-2.2-1.4-1.4L14.7 10.6 12.5 8.4 11.1 9.8 13.3 12l-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4z"/></svg>
+          </button>
+        </div>
       </div>
       <div class="hud-stats">
-        <div class="party" id="party" aria-label="원정대 상태"></div>
+        <div class="party-wrap">
+          <div class="party" id="party" aria-label="원정대 상태"></div>
+          <p class="combo-meter" id="combo-meter" hidden>
+            <span class="flame" aria-hidden="true"></span>
+            <span id="combo-meter-label">x2</span>
+          </p>
+        </div>
         <div class="run-meters">
           <p id="stage-count">1 / 10 단계</p>
           <output id="clock" aria-label="버틴 시간">0.0초</output>
@@ -41,20 +55,33 @@
         <div class="time-track" aria-hidden="true"><div id="time-remaining"></div></div>
       </div>
       <p class="verdict" id="verdict" role="status" hidden>
+        <span class="tier-flash" id="tier-flash" hidden>+콤보!</span>
         <span class="verdict-pop" id="verdict-pop"></span>
         <span class="combo" id="combo" hidden></span>
         <span class="verdict-detail" id="verdict-detail"></span>
       </p>
       <div class="lane-controls" role="group" aria-label="문 선택">
         <button type="button" class="lane-button lane-left" aria-label="왼쪽 문" disabled>
-          <span class="lane-arrow" aria-hidden="true"></span>
           <span class="lane-value"></span>
         </button>
-        <button type="button" class="confirm-button" id="confirm" disabled>확인</button>
         <button type="button" class="lane-button lane-right" aria-label="오른쪽 문" disabled>
-          <span class="lane-arrow" aria-hidden="true"></span>
           <span class="lane-value"></span>
         </button>
+      </div>
+      <div id="pause-layer" class="pause-layer" hidden>
+        <div class="pause-card">
+          <p id="pause-heading">일시정지</p>
+          <p id="pause-count" class="pause-count" hidden>3</p>
+          <p id="pause-note" hidden>홈으로 가면 지금 기록은 사라져요</p>
+          <div class="pause-actions" id="pause-actions">
+            <button type="button" class="primary" id="resume-run">계속하기</button>
+            <button type="button" id="pause-home" class="secondary">홈으로</button>
+          </div>
+          <div class="pause-actions" id="home-actions" hidden>
+            <button type="button" class="primary" id="home-yes">홈으로 가기</button>
+            <button type="button" id="home-no" class="secondary">취소</button>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -64,22 +91,18 @@
       <h2 id="intro-title">동탄 원정대</h2>
       <fieldset class="difficulty-picker">
         <legend>난이도</legend>
-        <label><input class="visually-hidden" type="radio" name="difficulty" value="low"><span><strong>하</strong><small>기초 연습</small></span></label>
-        <label><input class="visually-hidden" type="radio" name="difficulty" value="middle"><span><strong>중</strong><small>100까지</small></span></label>
-        <label><input class="visually-hidden" type="radio" name="difficulty" value="high" checked><span><strong>상</strong><small>고학년·어른</small></span></label>
-      </fieldset>
-      <fieldset class="control-picker">
-        <legend>조작</legend>
-        <label><input class="visually-hidden" type="radio" name="control" value="onetap" checked><span><strong>원탭</strong><small>숫자 한 번</small></span></label>
-        <label><input class="visually-hidden" type="radio" name="control" value="classic"><span><strong>클래식</strong><small>이동 후 확인</small></span></label>
+        <label><input class="visually-hidden" type="radio" name="difficulty" value="low"><span>하</span></label>
+        <label><input class="visually-hidden" type="radio" name="difficulty" value="middle"><span>중</span></label>
+        <label><input class="visually-hidden" type="radio" name="difficulty" value="high" checked><span>상</span></label>
       </fieldset>
       <button type="button" class="sound-toggle intro-sound" id="intro-sound-toggle" aria-pressed="true" aria-label="효과음 켜짐">
         <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm9.2 3a3.2 3.2 0 0 0-1.7-2.8v5.6A3.2 3.2 0 0 0 13.2 12zM12 5.2v2.1a6.2 6.2 0 0 1 0 9.4v2.1a8.3 8.3 0 0 0 0-13.6z"/></svg>
         <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm12.1 3 2.2-2.2-1.4-1.4L14.7 10.6 12.5 8.4 11.1 9.8 13.3 12l-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4z"/></svg>
         <span class="sound-label">효과음 켜짐</span>
       </button>
-      <p id="intro-help">숫자 버튼을 누르면 그 문으로 바로 판정해요. 화살표와 스와이프도 쓸 수 있어요.</p>
+      <p id="intro-help">숫자 버튼을 누르면 그 문으로 바로 판정해요. 화살표와 스와이프도 돼요.</p>
       <button type="button" class="primary" id="begin">원정 시작</button>
+      <button type="button" class="primary secondary" id="open-ranking">랭킹</button>
     </div>
   </dialog>
   <dialog id="result" aria-labelledby="result-title">
@@ -87,17 +110,37 @@
       <p class="result-mode" id="result-mode">난이도 상</p>
       <h2 id="result-title">원정 종료</h2>
       <p class="stars" id="result-stars" aria-label="별 1개">★☆☆</p>
-      <p class="record-badge" id="record-badge" hidden>기록 경신!</p>
+      <p class="record-badge" id="rank-badge" hidden></p>
       <div class="result-metrics">
         <div><p class="time-label">도달 단계</p><p class="time-result" id="stage-result">1단계</p></div>
         <div><p class="time-label">버틴 시간</p><p class="time-result" id="time-result">0.0초</p></div>
       </div>
       <p class="best-record" id="best-record"></p>
       <p class="result-detail" id="result-detail"></p>
+      <form id="name-form" hidden>
+        <label for="runner-name">이름</label>
+        <input id="runner-name" name="runner-name" maxlength="8" value="원정대" autocomplete="off" enterkeyhint="done">
+        <button type="submit" class="primary" id="save-name">기록하기</button>
+      </form>
+      <ol class="rank-list" id="result-rank"></ol>
+      <p class="device-note">이 기기에만 저장돼요</p>
       <div class="result-actions">
         <button type="button" class="primary" id="again">다시 달리기</button>
         <button type="button" class="primary secondary" id="change-mode">난이도 변경</button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="ranking" aria-labelledby="ranking-title">
+    <div class="rank-inner">
+      <h2 id="ranking-title">랭킹</h2>
+      <div class="rank-tabs" role="tablist" aria-label="난이도별 랭킹">
+        <button type="button" data-board="low" role="tab">하</button>
+        <button type="button" data-board="middle" role="tab">중</button>
+        <button type="button" data-board="high" role="tab" aria-selected="true">상</button>
+      </div>
+      <ol class="rank-list" id="rank-list"></ol>
+      <p class="device-note">이 기기에만 저장돼요</p>
+      <button type="button" class="primary secondary" id="close-ranking">닫기</button>
     </div>
   </dialog>
 </body>
