@@ -346,11 +346,13 @@ function paintComboMeter() {
   const tier = comboTier(combo);
   if (combo < 2) {
     comboMeter.hidden = true;
+    placeQuestion();
     return;
   }
   comboMeter.hidden = false;
   comboMeter.dataset.tier = String(tier);
   comboMeterLabel.textContent = "x" + combo;
+  placeQuestion();
 }
 
 function shakeScreen() {
@@ -649,7 +651,7 @@ function chooseLane(lane) {
 
 function placeQuestion() {
   const hud = document.querySelector(".hud");
-  const top = Math.max(8, Math.round(window.innerHeight / 3 - hud.offsetHeight));
+  const top = Math.max(8, Math.round(window.innerHeight * 0.27 - hud.offsetHeight));
   course.style.setProperty("--question-top", top + "px");
 }
 
