@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#182821">
+  <meta name="description" content="다민, 소민, 윤재와 두 갈래 덧셈 문을 달리는 세로형 도트 게임">
+  <title>동탄 원정대</title>
+  <link rel="stylesheet" href="runner.css">
+  <script src="runner-rules.js" defer></script>
+  <script src="runner-art.js" defer></script>
+  <script src="runner.js" defer></script>
+</head>
+<body>
+  <main class="runner">
+    <header class="hud">
+      <div class="hud-top">
+        <h1><span aria-hidden="true">✦</span>동탄 원정대</h1>
+        <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="true">효과음</button>
+      </div>
+      <div class="hud-stats">
+        <div class="party" id="party" aria-label="원정대 상태"></div>
+        <div class="run-meters">
+          <p id="stage-count">1 / 10 단계</p>
+          <output id="clock" aria-label="버틴 시간">0.0초</output>
+        </div>
+      </div>
+      <div id="stage-progress" class="stage-progress" aria-hidden="true"></div>
+    </header>
+    <section class="course" id="course" data-theme="forest" aria-label="두 갈래 덧셈 길">
+      <div class="scenery" aria-hidden="true"></div>
+      <canvas id="track" width="840" height="1200" aria-hidden="true"></canvas>
+      <div class="question-panel" id="question-panel" hidden>
+        <div aria-live="polite" aria-atomic="true">
+          <div class="question" id="question">3 + 4 = ?</div>
+          <span class="visually-hidden" id="gate-options"></span>
+        </div>
+        <div class="time-track" aria-hidden="true"><div id="time-remaining"></div></div>
+      </div>
+      <p class="verdict" id="verdict" role="status" hidden></p>
+      <div class="lane-controls" role="group" aria-label="차선 이동과 답 확인">
+        <button type="button" class="lane-button lane-left" aria-label="왼쪽으로 이동" disabled>
+          <span class="lane-arrow" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="confirm-button" id="confirm" disabled>확인</button>
+        <button type="button" class="lane-button lane-right" aria-label="오른쪽으로 이동" disabled>
+          <span class="lane-arrow" aria-hidden="true"></span>
+        </button>
+      </div>
+    </section>
+  </main>
+  <dialog id="intro" aria-labelledby="intro-title">
+    <div class="intro-inner">
+      <canvas id="intro-party" width="540" height="330" aria-hidden="true"></canvas>
+      <h2 id="intro-title">동탄 원정대</h2>
+      <fieldset class="difficulty-picker">
+        <legend>난이도</legend>
+        <label><input class="visually-hidden" type="radio" name="difficulty" value="low"><span><strong>하</strong><small>기초 연습</small></span></label>
+        <label><input class="visually-hidden" type="radio" name="difficulty" value="middle"><span><strong>중</strong><small>100까지</small></span></label>
+        <label><input class="visually-hidden" type="radio" name="difficulty" value="high" checked><span><strong>상</strong><small>고학년·어른</small></span></label>
+      </fieldset>
+      <button type="button" class="sound-toggle intro-sound" id="intro-sound-toggle" aria-pressed="true">효과음 켬</button>
+      <p>좌우 화살표나 스와이프로 차선을 바꾸고, 확인을 눌러 바로 답을 고르세요. 벽에 닿아도 자동으로 판정돼요.</p>
+      <button type="button" class="primary" id="begin">원정 시작</button>
+    </div>
+  </dialog>
+  <dialog id="result" aria-labelledby="result-title">
+    <div class="result-inner">
+      <p class="result-mode" id="result-mode">난이도 상</p>
+      <h2 id="result-title">원정 종료</h2>
+      <div class="result-metrics">
+        <div><p class="time-label">도달 단계</p><p class="time-result" id="stage-result">1단계</p></div>
+        <div><p class="time-label">버틴 시간</p><p class="time-result" id="time-result">0.0초</p></div>
+      </div>
+      <p class="result-detail" id="result-detail"></p>
+      <div class="result-actions">
+        <button type="button" class="primary" id="again">다시 달리기</button>
+        <button type="button" class="primary secondary" id="change-mode">난이도 변경</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
