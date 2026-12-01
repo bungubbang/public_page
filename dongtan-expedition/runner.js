@@ -617,15 +617,24 @@ function begin() {
   hiddenAt = null;
   endedOnScreenAt = null;
   pointer = null;
-  questionPanel.hidden = false;
+  questionPanel.hidden = true;
   verdict.hidden = true;
   course.classList.remove("is-shaking");
   setRunControls(true);
   paintMembers();
-  paintGate();
-  paintTime(0);
-  paintLanes(0);
-  requestFrame();
+  const stamp = run;
+  galmuriBold.then(() => {
+    if (run !== stamp) return;
+    startedAt = performance.now();
+    pausedMs = 0;
+    hiddenAt = null;
+    questionPanel.hidden = false;
+    paintGate();
+    paintTime(0);
+    paintLanes(0);
+    measureTrack();
+    requestFrame();
+  });
 }
 
 function chooseLane(lane) {
@@ -794,7 +803,9 @@ loadBoard();
 loadSettings();
 paintMembers();
 setRunControls(false);
-if (document.fonts?.load) document.fonts.load("32px Galmuri11").catch(() => {});
+const galmuriBold = document.fonts?.load
+  ? document.fonts.load("700 48px Galmuri11").catch(() => {})
+  : Promise.resolve();
 RunnerArt.ready.then(() => {
   RunnerArt.intro(document.querySelector("#intro-party"));
   if (!run) measureTrack();

@@ -199,7 +199,7 @@ const RunnerArt = (() => {
     box(ctx, x - w * .30, top + h * .22, w * .60, h * .56, skin.dark);
     box(ctx, x - w * .30, top + h * .22, w * .60, 1, skin.rim);
     box(ctx, x - w * .30, top + h * .78, w * .60, 1, skin.rim);
-    ctx.font = `400 ${Math.max(18, Math.min(w * .48, h * .65))}px Galmuri11, ui-monospace, monospace`;
+    ctx.font = `700 ${Math.max(18, Math.min(w * .48, h * .65))}px Galmuri11, ui-monospace, monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineWidth = Math.max(2, 4.5 * p.scale);
