@@ -18,14 +18,15 @@
         <span class="brand-mark" aria-hidden="true">✦</span>
         <h1>동탄 원정대</h1>
       </div>
-      <nav class="stage-tabs" aria-label="스테이지">
-        <button type="button" data-stage="0" aria-label="1장 솔바람 숲"><span class="stage-number">1</span><span class="stage-state" aria-hidden="true"></span></button>
-        <button type="button" data-stage="1" aria-label="2장 달빛 여울"><span class="stage-number">2</span><span class="stage-state" aria-hidden="true"></span></button>
-        <button type="button" data-stage="2" aria-label="3장 별등 사당"><span class="stage-number">3</span><span class="stage-state" aria-hidden="true"></span></button>
-      </nav>
       <details id="game-menu" class="game-menu">
         <summary aria-label="게임 메뉴"><span aria-hidden="true">☰</span></summary>
         <div class="menu-panel">
+          <p class="menu-label">장 선택</p>
+          <nav class="stage-tabs" aria-label="장">
+            <button type="button" data-stage="0" aria-label="1장 솔바람 숲"><span class="stage-number">1</span><span class="stage-label"></span><span class="stage-state" aria-hidden="true"></span></button>
+            <button type="button" data-stage="1" aria-label="2장 달빛 여울"><span class="stage-number">2</span><span class="stage-label"></span><span class="stage-state" aria-hidden="true"></span></button>
+            <button type="button" data-stage="2" aria-label="3장 별등 사당"><span class="stage-number">3</span><span class="stage-label"></span><span class="stage-state" aria-hidden="true"></span></button>
+          </nav>
           <button type="button" id="help">전투 수첩</button>
           <button type="button" id="demo-move">이동 시연</button>
           <button type="button" id="demo-skill">스킬 시연</button>

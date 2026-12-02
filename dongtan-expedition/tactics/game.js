@@ -8,6 +8,10 @@
   const intro = $("#intro-dialog");
   const camera = { x: Pixel.view.width / 2, y: Pixel.view.height / 2, scale: 1, overview: false };
   let cameraDrag = null;
+  let cameraAnim = 0;
+  let armedCell = null;
+  const pointers = new Map();
+  let pinch = null;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const names = { move: "이동", attack: "공격", wait: "대기", ...Object.fromEntries(HEROES.map(({ skill }) => [skill.id, skill.name])) };
@@ -54,7 +58,6 @@
         if (!canPlay()) return;
         const unit = state.units.find(member => member.id === profile.id);
         select(unit);
-        keepCellInView(state.cell(unit.x, unit.y));
       });
       $("#party").append(button);
       heroCards.set(profile.id, button);
@@ -171,12 +174,15 @@
     state.selected = unit;
     state.mode = canUse(unit, "move") ? "move" : null;
     state.cursor = null;
+    armedCell = null;
     update();
+    if (!state.demo) focusUnit(unit);
   }
 
   function setMode(mode) {
     if (!canPlay() || !canUse(state.selected, mode)) return;
     const unit = state.selected;
+    armedCell = null;
     if (mode === "wait") {
       unit.acted = true;
       state.mode = null;
@@ -249,7 +255,8 @@
       const locked = !stageUnlocked(index);
       tab.disabled = locked;
       tab.title = locked ? "이전 장을 클리어하면 열립니다." : STAGES[index].name;
-      tab.querySelector(".stage-state").textContent = locked ? "▣" : cleared.has(index) ? "✓" : state.index === index ? "✦" : "";
+      tab.querySelector(".stage-state").textContent = locked ? "잠김" : cleared.has(index) ? "클리어" : state.index === index ? "진행" : "열림";
+      tab.querySelector(".stage-label").textContent = STAGES[index].name;
     }
     for (const unit of state.units.filter(u => u.side === "ally")) {
       const card = heroCards.get(unit.id);
@@ -317,6 +324,7 @@
     const duration = animTime(speed * (path.length - 1));
     const motion = { unit, path, range: options.range, jump: options.jump, aim: options.aim, start: performance.now(), duration };
     current.motion = motion;
+    if (!options.demo) focusCell(path[path.length - 1]);
     if (!options.jump) addFx("move", path[0], "", 510);
     GameAudio.play(options.jump ? "jump" : "step");
     if (!options.jump) {
@@ -520,9 +528,18 @@
   function chooseCell(cell) {
     if (!canPlay() || !cell) return;
     if (state.mode && state.targets.has(cell)) {
-      void execute(state.mode, cell);
+      if (armedCell && armedCell.x === cell.x && armedCell.y === cell.y) {
+        armedCell = null;
+        void execute(state.mode, cell);
+      } else {
+        armedCell = cell;
+        updateCursor(cell);
+        state.event = `${names[state.mode] ?? "행동"} · 한 번 더 누르면 확정`;
+        $("#event").textContent = state.event;
+      }
       return;
     }
+    armedCell = null;
     const member = occupant(cell);
     if (member?.side === "ally") select(member);
     else {
@@ -589,6 +606,7 @@
   }
 
   async function enemyAction(unit) {
+    focusUnit(unit);
     const current = state;
     if (unit.kind === "boss") {
       predictDanger();
@@ -738,16 +756,42 @@
   }
 
   scene.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (event.button !== 0) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 2) {
+      const pts = [...pointers.values()];
+      pinch = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, scale: camera.scale };
+      cameraDrag = null;
+      stopGlide();
+      scene.setPointerCapture(event.pointerId);
+      return;
+    }
+    if (!event.isPrimary) return;
     if (event.target === canvas && event.pointerType === "mouse") canvas.focus({ preventScroll: true });
     cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, originX: camera.x, originY: camera.y, moved: false, stage: state };
     scene.setPointerCapture(event.pointerId);
   });
   scene.addEventListener("pointermove", event => {
+    if (pointers.has(event.pointerId)) {
+      const point = pointers.get(event.pointerId);
+      point.x = event.clientX;
+      point.y = event.clientY;
+    }
+    if (pinch && pointers.size >= 2) {
+      const pts = [...pointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      const fit = boardFit();
+      const max = boardZoom() * 1.35;
+      camera.scale = Math.max(fit, Math.min(max, pinch.scale * dist / pinch.dist));
+      camera.overview = camera.scale <= fit * 1.04;
+      paintCameraScale();
+      return;
+    }
     if (cameraDrag?.id === event.pointerId) {
       const dx = event.clientX - cameraDrag.x;
       const dy = event.clientY - cameraDrag.y;
       if (!cameraDrag.moved && Math.hypot(dx, dy) < 6) return;
+      if (!cameraDrag.moved) stopGlide();
       if (!cameraDrag.moved && !state.busy) updateCursor(null);
       cameraDrag.moved = true;
       scene.dataset.panning = "true";
@@ -761,6 +805,13 @@
     }
   });
   function endCameraDrag(event) {
+    const pinching = pinch && pointers.size >= 2;
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pinching) {
+      cameraDrag = null;
+      return;
+    }
     if (cameraDrag?.id !== event.pointerId) return;
     const drag = cameraDrag;
     cameraDrag = null;
@@ -847,6 +898,65 @@
 
   initializeCards();
   openIntro();
+  function stopGlide() {
+    if (cameraAnim) cancelAnimationFrame(cameraAnim);
+    cameraAnim = 0;
+  }
+
+  function glideTo(point) {
+    stopGlide();
+    const fromX = camera.x;
+    const fromY = camera.y;
+    const start = performance.now();
+    const duration = reducedMotion.matches ? 0 : 320;
+    const step = (now) => {
+      const t = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
+      const ease = t * t * (3 - 2 * t);
+      camera.x = fromX + (point.x - fromX) * ease;
+      camera.y = fromY + (point.y - fromY) * ease;
+      placeCamera();
+      if (t < 1) cameraAnim = requestAnimationFrame(step);
+    };
+    cameraAnim = requestAnimationFrame(step);
+  }
+
+  function focusUnit(unit) {
+    if (!unit || state?.demo) return;
+    const cell = state.cell(unit.x, unit.y);
+    if (cell) focusCell(cell);
+  }
+
+  function focusCell(cell) {
+    if (!cell || state?.demo) return;
+    const zoomIn = camera.overview;
+    camera.overview = false;
+    if (zoomIn) fitBoard();
+    glideTo(Pixel.point(cell));
+  }
+
+  function boardFit() {
+    return Math.min(scene.clientWidth / Pixel.view.width, scene.clientHeight / Pixel.view.height);
+  }
+
+  function boardZoom() {
+    const width = scene.clientWidth;
+    const height = scene.clientHeight;
+    const fit = boardFit();
+    return Math.max(fit * 1.30, Math.min(width / Pixel.view.width * 1.75, height / Pixel.view.height * 1.07));
+  }
+
+  function paintCameraScale() {
+    const scale = camera.scale;
+    canvas.style.width = `${Pixel.view.width * scale}px`;
+    canvas.style.height = `${Pixel.view.height * scale}px`;
+    const control = $("#camera-fit");
+    control.setAttribute("aria-pressed", String(camera.overview));
+    const label = camera.overview ? "확대" : "전체";
+    control.setAttribute("aria-label", `전장 ${label} 보기`);
+    $("#camera-fit-label").textContent = label;
+    placeCamera();
+  }
+
   function placeCamera() {
     const w = scene.clientWidth;
     const h = scene.clientHeight;
@@ -877,18 +987,17 @@
   function fitBoard() {
     const width = scene.clientWidth;
     const height = scene.clientHeight;
-    const fit = Math.min(width / Pixel.view.width, height / Pixel.view.height);
+    const fit = boardFit();
     if (fit <= 0) return;
+    const scale = camera.overview ? fit : boardZoom();
+    camera.scale = scale;
+    canvas.style.width = `${Pixel.view.width * scale}px`;
+    canvas.style.height = `${Pixel.view.height * scale}px`;
     const control = $("#camera-fit");
     control.setAttribute("aria-pressed", String(camera.overview));
     const label = camera.overview ? "확대" : "전체";
     control.setAttribute("aria-label", `전장 ${label} 보기`);
     $("#camera-fit-label").textContent = label;
-    const zoom = Math.max(fit * 1.30, Math.min(width / Pixel.view.width * 1.75, height / Pixel.view.height * 1.07));
-    const scale = camera.overview ? fit : zoom;
-    camera.scale = scale;
-    canvas.style.width = `${Pixel.view.width * scale}px`;
-    canvas.style.height = `${Pixel.view.height * scale}px`;
     const density = Math.max(2, Math.min(4, Math.ceil(scale * devicePixelRatio)));
     if (canvas.width !== Pixel.view.width * density || canvas.height !== Pixel.view.height * density) {
       canvas.width = Pixel.view.width * density;
