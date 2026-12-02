@@ -62,12 +62,12 @@ h1 { font-size: clamp(17px, 5.3vw, 24px); line-height: 1.08; white-space: nowrap
 .menu-label { margin: 4px 8px 2px; color: var(--gold); font-size: 12px; font-weight: 800; }
 .stage-tabs { display: grid; gap: 4px; padding: 2px 4px 6px; }
 .stage-tabs button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 4px 8px; text-align: left; }
-.stage-tabs button, .game-menu summary {
+.game-menu summary {
   position: relative;
   display: grid;
   place-items: center;
   height: 44px;
-  min-width: 37px;
+  min-width: 44px;
   padding: 0;
   border: 1px solid #536054;
   border-radius: 3px;
@@ -76,11 +76,29 @@ h1 { font-size: clamp(17px, 5.3vw, 24px); line-height: 1.08; white-space: nowrap
   color: #c7ccb5;
   font-weight: 800;
 }
+.menu-panel .stage-tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #536054;
+  border-radius: 3px;
+  background: linear-gradient(#33423a, #202b26);
+  box-shadow: inset 0 1px #9cae8435;
+  color: #c7ccb5;
+  font-weight: 800;
+  text-align: left;
+}
 .stage-tabs button[aria-current] { border-color: #e0be78; color: #fff3c4; background: linear-gradient(#605237, #3a3e2e); }
 .stage-tabs button:disabled { opacity: .44; }
-.stage-number { font: bold 15px ui-monospace, monospace; }
-.stage-label { flex: 1; font-size: 13px; font-weight: 700; }
-.stage-state { color: var(--gold); font: 13px/1 system-ui, sans-serif; }
+.stage-number { flex: 0 0 auto; min-width: 1.4em; font: bold 15px ui-monospace, monospace; }
+.stage-label { flex: 1 1 auto; font-size: 13px; font-weight: 700; text-align: left; white-space: nowrap; }
+.stage-state { flex: 0 0 auto; margin-left: 8px; color: var(--gold); font: 13px/1 system-ui, sans-serif; }
 .game-menu { position: relative; }
 .game-menu summary { min-width: 44px; font-size: 19px; cursor: pointer; list-style: none; }
 .game-menu summary::-webkit-details-marker { display: none; }
@@ -89,7 +107,7 @@ h1 { font-size: clamp(17px, 5.3vw, 24px); line-height: 1.08; white-space: nowrap
   z-index: 5;
   top: calc(100% + 5px);
   right: 0;
-  width: 154px;
+  width: 248px;
   max-height: min(395px, calc(100dvh - 64px));
   overflow: auto;
   background: #25332d;
@@ -111,7 +129,7 @@ h1 { font-size: clamp(17px, 5.3vw, 24px); line-height: 1.08; white-space: nowrap
   border-bottom: 1px solid #997f51;
   background: #192723;
 }
-.battle-heading h2 { font-size: clamp(19px, 6.1vw, 26px); line-height: 1; color: #fff2d7; }
+.battle-heading h2 { font-size: clamp(19px, 6.1vw, 26px); line-height: 1; color: #fff2d7; white-space: nowrap; }
 #objective { margin-top: 4px; font-size: 13px; line-height: 1.3; color: #d3d8be; word-break: keep-all; }
 .round {
   display: grid;

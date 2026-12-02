@@ -87,7 +87,7 @@
     selectedForButtons = null;
     scene.dataset.theme = stage.theme;
     if (!demo) GameAudio.setChapter(index);
-    $("#stage-name").textContent = stage.name;
+    $("#stage-name").textContent = stageTitle(index);
     centerCamera(state.selected, false);
     update();
     return state;
@@ -95,6 +95,10 @@
 
   function stageUnlocked(index) {
     return index === 0 || cleared.has(index - 1);
+  }
+
+  function stageTitle(index) {
+    return "스테이지" + (index + 1);
   }
 
   function openIntro() {
@@ -254,9 +258,10 @@
       else tab.removeAttribute("aria-current");
       const locked = !stageUnlocked(index);
       tab.disabled = locked;
-      tab.title = locked ? "이전 장을 클리어하면 열립니다." : STAGES[index].name;
+      tab.title = locked ? "이전 스테이지를 클리어하면 열립니다." : stageTitle(index);
+      tab.setAttribute("aria-label", stageTitle(index) + (locked ? " 잠김" : ""));
       tab.querySelector(".stage-state").textContent = locked ? "잠김" : cleared.has(index) ? "클리어" : state.index === index ? "진행" : "열림";
-      tab.querySelector(".stage-label").textContent = STAGES[index].name;
+      tab.querySelector(".stage-label").textContent = stageTitle(index);
     }
     for (const unit of state.units.filter(u => u.side === "ally")) {
       const card = heroCards.get(unit.id);
@@ -293,7 +298,7 @@
       const skill = skillFor(selected, mode);
       if (skill) {
         const unlimited = !Number.isFinite(skill.uses);
-        const availability = unlimited ? "스테이지 사용 횟수 제한 없음" : `이번 장에서 ${selected.skillUses}회 남음`;
+        const availability = unlimited ? "스테이지 사용 횟수 제한 없음" : `이번 스테이지에서 ${selected.skillUses}회 남음`;
         button.title = `${skill.text} · ${availability}`;
         button.dataset.empty = String(selected.skillUses === 0);
         button.querySelector(".skill-count").textContent = unlimited ? "∞" : `${selected.skillUses}/${skill.uses}`;
@@ -566,7 +571,7 @@
     state.hintOverride = "";
     if (won && !state.demo) cleared.add(state.index);
     $("#result-label").textContent = won ? `CHAPTER ${state.index + 1} CLEAR` : "다시 도전";
-    $("#result-title").textContent = won ? (state.index === 2 ? "마지막 별등불" : "전투를 마쳤어요") : "용기를 모을 시간";
+    $("#result-title").textContent = won ? stageTitle(state.index) + " 클리어" : "용기를 모을 시간";
     $("#result-description").textContent = won
       ? (!litBoth && state.stage.victoryByDefeat) || state.stage.victory
       : "세 친구가 전장에서 물러났어요. 이 스테이지를 다시 시작할 수 있어요.";

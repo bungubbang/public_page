@@ -6,32 +6,32 @@
 
 | 캐릭터 | 역할 | 체력 | 공격 | 방어 | 이동 | 기본 공격 | 전용 스킬 |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| 다민 | 궁수 | 28 | 6 | 2 | 3칸 | 활 쏘기 · 3칸 | **별빛 화살** · 장마다 3회. 3칸 안의 적 한 명에게 공격력 +4 |
-| 소민 | 힐러 | 26 | 4 | 1 | 4칸 | 씨앗탄 · 2칸 | **이슬 치유** · 장별 횟수 제한 없음. 3칸 안의 아군 한 명 또는 자신을 최대 10 회복 |
-| 윤재 | 검사 | 34 | 7 | 3 | 3칸 | 검 휘두르기 · 1칸 | **도약 베기** · 장마다 3회. 상하좌우 1칸의 적에게 뛰어들어 일반 정령에게 피해 24 |
+| 다민 | 궁수 | 28 | 6 | 2 | 3칸 | 활 쏘기 · 3칸 | **별빛 화살** · 스테이지마다 3회. 3칸 안의 적 한 명에게 공격력 +4 |
+| 소민 | 힐러 | 26 | 4 | 1 | 4칸 | 씨앗탄 · 2칸 | **이슬 치유** · 스테이지별 횟수 제한 없음. 3칸 안의 아군 한 명 또는 자신을 최대 10 회복 |
+| 윤재 | 검사 | 34 | 7 | 3 | 3칸 | 검 휘두르기 · 1칸 | **도약 베기** · 스테이지마다 3회. 상하좌우 1칸의 적에게 뛰어들어 일반 정령에게 피해 24 |
 
 거리와 인접은 가로·세로 칸으로 계산한다. 일반 공격은 공격력에서 대상의 방어력을 빼고 최소 1의 피해를 준다. 도약 베기의 피해는 방어력 1인 일반 정령에게 24, 방어력 2인 수문장에게 20이다. 전투 중에는 최종 피해 숫자가 표시된다. 도약 베기는 상하좌우로 1칸 떨어진 적에게만 사용할 수 있다. 윤재가 그쪽으로 짧게 뛰어 벤 뒤 원래 칸으로 돌아온다.
 
-스킬은 한 턴에 한 번 사용할 수 있다. 소민의 스킬 버튼에는 ∞가 표시된다. 다민과 윤재의 남은 횟수는 적 턴이 끝나도 충전되지 않는다. 다음 장을 시작하거나 같은 장을 다시 시작하면 사용 횟수와 체력이 초기화된다.
+스킬은 한 턴에 한 번 사용할 수 있다. 소민의 스킬 버튼에는 ∞가 표시된다. 다민과 윤재의 남은 횟수는 적 턴이 끝나도 충전되지 않는다. 다음 스테이지를 시작하거나 같은 스테이지를 다시 시작하면 사용 횟수와 체력이 초기화된다.
 
 ## 세로 화면과 전투 조작
 
-하단의 세 초상화 옆에서 HP와 행동 상태를 확인하고 아군을 고른다. 스테이지 목표와 턴 표시는 전장 위, 선택한 캐릭터의 정보와 행동 버튼은 전장 아래에 있다. 전장은 12×12 격자의 좌우 모서리를 덜어 앞뒤로 긴 형태로 만들었다. 장마다 102개의 타일을 사용한다. 드래그로 살펴보고 아군·전체 버튼으로 시점을 바꿀 수 있다.
+하단의 세 초상화 옆에서 HP와 행동 상태를 확인하고 아군을 고른다. 스테이지 목표와 턴 표시는 전장 위, 선택한 캐릭터의 정보와 행동 버튼은 전장 아래에 있다. 전장은 12×12 격자의 좌우 모서리를 덜어 앞뒤로 긴 형태로 만들었다. 스테이지마다 102개의 타일을 사용한다. 드래그로 살펴보고 아군·전체 버튼으로 시점을 바꿀 수 있다.
 
 - **이동 1회, 기본 공격 1회, 스킬 1회**를 따로 쓴다. 이동이 끝나면 기본 공격이 남아 있고 범위 안에 적이 있을 때 가장 가까운 적을 자동 공격한다. 거리가 같으면 체력이 더 적은 적을 고른다.
 - **수동 공격**으로는 제자리에서 대상을 직접 지정한다. 기본 공격을 먼저 쓴 턴에는 이동 후 두 번째 기본 공격이 나가지 않는다. 기본 공격 사거리는 전후좌우가 같고, 대각선은 가로와 세로를 합산한다.
 - **기본 공격과 스킬을 모두 쓰거나 대기**하면 그 아군의 행동이 끝난다. 스킬 횟수를 다 쓴 아군은 기본 공격 후 행동이 끝난다. **턴 넘기기**는 남은 아군 행동을 건너뛴다.
-- 나무가 몬스터나 아군과 겹치면 반투명해진다. 물은 깊이와 관계없이 이동이 막힌다. 달빛 여울은 두 나무다리로 건넌다.
+- 나무가 몬스터나 아군과 겹치면 반투명해진다. 물은 깊이와 관계없이 이동이 막힌다. 스테이지2는 두 나무다리로 건넌다.
 
 ## 인트로와 스테이지
 
-게임을 열고 인트로에서 **원정 시작**을 누르면 1장을 시작한다. 각 장을 클리어해야 다음 장이 열린다. 최종 클리어 후 **원정 다시 시작**을 누르면 인트로와 1장부터 다시 진행한다.
+게임을 열고 인트로에서 **원정 시작**을 누르면 스테이지1을 시작한다. 각 스테이지를 클리어해야 다음 스테이지가 열린다. 최종 클리어 후 **원정 다시 시작**을 누르면 인트로와 스테이지1부터 다시 진행한다.
 
-| 장 | 전장 | 몬스터 | 클리어 목표 |
-| --- | --- | ---: | --- |
-| 1 | 솔바람 숲 | 5 | 숲 정령을 모두 물리치기 |
-| 2 | 달빛 여울 | 6 | 두 등불을 밝히거나 몬스터를 모두 물리치기 |
-| 3 | 별등 사당 | 7 | 공격을 예고하는 그림자 수문장 물리치기 |
+| 스테이지 | 몬스터 | 클리어 목표 |
+| --- | ---: | --- |
+| 스테이지1 | 5 | 숲 정령을 모두 물리치기 |
+| 스테이지2 | 6 | 두 등불을 밝히거나 몬스터를 모두 물리치기 |
+| 스테이지3 | 7 | 공격을 예고하는 그림자 수문장 물리치기 |
 
 등불 도깨비의 체력은 18, 수문장의 체력은 72다. 원거리 몬스터는 아군이 6칸 안에 접근하면 전투에 합류한다. 수문장은 공격 직전에 현재 HP가 가장 적은 생존 아군을 골라 그 아군의 칸과 상하좌우를 공격한다. HP가 같으면 원정대 표시 순서대로 고른다.
 
@@ -43,7 +43,7 @@
 
 ## 실행과 시연
 
-같은 폴더의 `index.html`을 브라우저에서 연다. 오른쪽 위 **메뉴**에서 현재 장의 **이동 시연**과 **스킬 시연**을 실행할 수 있다. 치유와 도약 시연은 해당 효과를 보여주도록 아군 체력과 보스 위치를 잠시 바꾸고, 시연을 마치면 원래 진행으로 돌아온다.
+같은 폴더의 `index.html`을 브라우저에서 연다. 오른쪽 위 **메뉴**에서 현재 스테이지의 **이동 시연**과 **스킬 시연**을 실행할 수 있다. 치유와 도약 시연은 해당 효과를 보여주도록 아군 체력과 보스 위치를 잠시 바꾸고, 시연을 마치면 원래 진행으로 돌아온다.
 
 PC에서는 방향키와 Enter로 칸을 고른다. M은 이동, A는 공격, Q는 스킬, W는 대기, T는 턴 넘기기, Esc는 대상 선택 취소다.
 
@@ -92,20 +92,20 @@ Use case: stylized-concept. Create ONE original full-body standing battle sprite
 
 ## 배경 제작
 
-내장 ImageGen에서 만든 배경은 [솔바람 숲](assets/forest.png), [달빛 여울](assets/river.png), [별등 사당](assets/shrine.png)에 저장했다. 등각 타일과 캐릭터, 효과는 게임이 직접 그린다.
+내장 ImageGen에서 만든 배경은 [스테이지1](assets/forest.png), [스테이지2](assets/river.png), [스테이지3](assets/shrine.png)에 저장했다. 등각 타일과 캐릭터, 효과는 게임이 직접 그린다.
 
 <details>
 <summary>배경별 생성 프롬프트</summary>
 
-### 솔바람 숲
+### 스테이지1
 
 Use case: stylized-concept. Original indie tactical RPG battlefield backdrop, wide landscape approximately 16:10, no words. Authentic late 1990s 16-bit pixel-art environment, intentionally hand-placed crisp square pixel clusters at a low native resolution, rich limited palette. A Korean folkloric cedar forest at blue dawn, dark oversized cedar trunks and layered mossy branches frame far left and far right, distant misty blue-green mountains through a canopy opening high center, little amber fireflies and soft pink light. Forest floor in lower portion fades to deep muted jade. Scenic, balanced and cinematic, dark teal, sage and honey. A separate isometric playable grid will be composited in the central and lower part, keep that region dark, calm and low contrast; place recognizable detail in the top third and outside edges. Environment only, no characters, no creatures, no grids, no UI, no existing game assets, no watermark.
 
-### 달빛 여울
+### 스테이지2
 
 Use case: stylized-concept. Original indie tactical RPG battlefield backdrop, wide landscape approximately 16:10, no words. Authentic late 1990s 16-bit pixel-art environment, intentionally hand-placed crisp square pixel clusters at a low native resolution, rich limited palette. Moonlit Korean mountain stream at twilight, layered slate blue pine ridges and bright crescent moon in upper third; broad blue reflective water, reeds and stone banks hugging far left and right with small distant floating amber lantern lights. Atmospheric layering, restrained periwinkle, slate, turquoise and muted amber. A separate isometric playable grid will be composited in the central and lower part, keep that region dark, calm and low contrast; place recognizable detail in the top third and outside edges. Environment only, no characters, no creatures, no grids, no UI, no existing game assets, no watermark.
 
-### 별등 사당
+### 스테이지3
 
 Use case: stylized-concept. Original indie tactical RPG battlefield backdrop, wide landscape approximately 16:10, no words. Authentic late 1990s 16-bit pixel-art environment, intentionally hand-placed crisp square pixel clusters at a low native resolution, rich limited palette. Ancient Korean mountain shrine at deep indigo dusk with grand distant curved roof silhouette, maple leaves and a few warm amber stone lanterns at far left and far right, violet fog, moonbeams, shadowed stone courtyard. Restrained violet, old plum, charcoal and copper. A separate isometric playable grid will be composited in the central and lower part, keep that region dark, calm and low contrast; place recognizable detail in the top third and outside edges. Environment only, no characters, no creatures, no grids, no UI, no existing game assets, no watermark.
 

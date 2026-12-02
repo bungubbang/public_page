@@ -32,7 +32,7 @@ const STAGES = [
   {
     name: "솔바람 숲", theme: "forest", detail: "숲 정령을 모두 물리치세요.",
     advice: "윤재가 길을 열면 다민이 뒤에서 활로 지원해요.",
-    objective: "enemies", victory: "숲의 정령들이 길을 열어 주었어요. 다음 등불은 달빛 여울에 있어요.",
+    objective: "enemies", victory: "숲의 정령들이 길을 열어 주었어요. 다음은 스테이지2예요.",
     map: [
       ".11t..11.t..",
       ".1........1.",
@@ -53,8 +53,8 @@ const STAGES = [
   {
     name: "달빛 여울", theme: "river", detail: "등불 두 개를 밝히거나 정령을 모두 물리치세요.",
     advice: "물에는 들어갈 수 없어요. 두 나무다리 중 하나를 골라 건너세요.",
-    objective: "lanterns", victory: "여울의 등불 두 개가 밝혀졌어요. 마지막 등불이 있는 사당으로 갈 수 있어요.",
-    victoryByDefeat: "여울의 정령을 모두 물리쳐 사당으로 가는 길이 열렸어요.",
+    objective: "lanterns", victory: "등불 두 개가 밝혀졌어요. 스테이지3으로 갈 수 있어요.",
+    victoryByDefeat: "정령을 모두 물리쳐 스테이지3으로 가는 길이 열렸어요.",
     map: [
       "..1~~~~.....",
       "...~~~~.1...",
