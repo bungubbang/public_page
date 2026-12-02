@@ -19,6 +19,9 @@
     { actor: "j", move: [4, 5], target: [4, 4] },
     { actor: "s", move: [3, 5], target: [2, 5], wounds: { y: 12 } },
     { actor: "y", move: [5, 6], target: [6, 6], bossPosition: [6, 6] },
+    { actor: "j", move: [7, 9], target: [6, 8] },
+    { actor: "s", move: [6, 9], target: [5, 9], wounds: { y: 12 } },
+    { actor: "y", move: [7, 8], target: [7, 7], bossPosition: [7, 7] },
   ];
   const stageTabs = [...document.querySelectorAll("[data-stage]")];
   const cleared = new Set();
@@ -699,6 +702,7 @@
 
   async function demo(kind) {
     const config = demoScenes[state.index];
+    if (!config) return;
     const previous = state;
     const previousCamera = { ...camera };
     const current = startStage(state.index, true);

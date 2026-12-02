@@ -107,9 +107,12 @@ h1 { font-size: clamp(17px, 5.3vw, 24px); line-height: 1.08; white-space: nowrap
   z-index: 5;
   top: calc(100% + 5px);
   right: 0;
-  width: 248px;
-  max-height: min(395px, calc(100dvh - 64px));
-  overflow: auto;
+  width: min(248px, calc(100vw - 16px));
+  max-height: min(520px, calc(100dvh - 68px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: #25332d;
   border: 1px solid #9c9e80;
   padding: 3px;

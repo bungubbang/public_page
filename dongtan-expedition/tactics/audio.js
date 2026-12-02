@@ -52,7 +52,8 @@ const GameAudio = (() => {
     while (nextBeat < audio.currentTime + .33) {
       const pattern = measures[Math.floor(beat / 8) % measures.length];
       const step = beat % 8;
-      const note = pattern[step] + (chapter === 1 ? 5 : chapter === 2 ? -5 : 0);
+      const pitch = chapter % 3 === 1 ? 5 : chapter % 3 === 2 ? -5 : 0;
+      const note = pattern[step] + pitch;
       if (settings.music) {
         const bus = "music";
         tone({ hz: frequency(note), at: nextBeat, length: .95, level: step === 0 ? .16 : .095, bus, wave: "triangle" });
