@@ -183,6 +183,7 @@ h1 { font-size: clamp(17px, 5.3vw, 24px); line-height: 1.08; white-space: nowrap
 }
 .messages { flex: 1; min-width: 0; }
 #hint, #event, #unit-trait, .target-info { overflow: hidden; }
+#event { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
 #hint { font-weight: 800; font-size: 13px; line-height: 1.3; }
 #event { color: #b8c7ad; font-size: 12px; line-height: 1.3; margin-top: 1px; }
 .target-info { max-width: 42%; color: #f4e0ad; font-size: 12px; background: #2c392c; border: 1px solid #768667; padding: 4px 5px; }

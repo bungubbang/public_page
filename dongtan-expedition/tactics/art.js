@@ -230,6 +230,63 @@ const Pixel = (() => {
 
   loadHeroArt();
 
+  function bulky(kind) {
+    return kind === "boss" || kind === "bronze";
+  }
+
+  function drawNovel(ctx, unit, time) {
+    const kind = unit.kind;
+    if (kind === "spine") {
+      poly(ctx, [[0, -8], [7, -12], [5, -6], [12, -4], [5, -1], [8, 2], [0, 1], [-8, 2], [-5, -1], [-12, -4], [-5, -6], [-7, -12]], "#c45a3a", "#5c241c", 1.6);
+      poly(ctx, [[0, -7], [4, -5], [3, -1], [0, 0], [-3, -1], [-4, -5]], "#e7a15a", "#6a2e2a");
+      rect(ctx, -2, -6, 2, 2, "#fff0c8"); rect(ctx, 1, -6, 2, 2, "#fff0c8");
+      return;
+    }
+    if (kind === "charger") {
+      poly(ctx, [[-16, -2], [-14, -8], [-4, -10], [6, -9], [14, -6], [16, -1], [8, 2], [-10, 2]], "#a86840", "#4a2c1c", 1.6);
+      poly(ctx, [[8, -8], [16, -12], [18, -7], [12, -5]], "#f0d7a4", "#6a3a22");
+      rect(ctx, 8, -7, 2, 2, "#2a1a14");
+      rect(ctx, -8, 0, 3, 3, "#4a2c1c"); rect(ctx, -2, 0, 3, 3, "#4a2c1c"); rect(ctx, 6, 0, 3, 3, "#4a2c1c");
+      return;
+    }
+    if (kind === "kite") {
+      poly(ctx, [[-2, 1], [-3, -22], [0, -28], [3, -22], [2, 1]], "#3d7d8a", "#1c3344", 1.4);
+      poly(ctx, [[-8, -16], [-2, -20], [-1, -8], [-7, -6]], "#8fd0c8", "#245868");
+      rect(ctx, -1, -24, 2, 2, "#f3ffe8");
+      return;
+    }
+    if (kind === "binder") {
+      poly(ctx, [[-8, -2], [-10, -10], [-4, -16], [2, -14], [6, -8], [2, -4], [-2, -8], [-4, -6], [0, -12], [4, -10], [2, 1], [-6, 1]], "#5d8a48", "#243828", 1.5);
+      poly(ctx, [[-2, -18], [0, -22], [4, -18], [1, -14]], "#d6e38a", "#3e5c30");
+      return;
+    }
+    if (kind === "ember") {
+      const flick = Math.floor(time / 140) % 2;
+      poly(ctx, [[0, -16 - flick], [5, -8], [3, -2], [0, 1], [-3, -2], [-5, -8]], "#e25a28", "#6a2418", 1.4);
+      poly(ctx, [[0, -12], [2, -7], [0, -3], [-2, -7]], "#fff1c4");
+      return;
+    }
+    if (kind === "lamp") {
+      rect(ctx, -5, -22, 10, 22, "#7d8794");
+      rect(ctx, -7, -26, 14, 6, "#d7c7a2");
+      rect(ctx, -6, -4, 12, 4, "#3e4658");
+      rect(ctx, -2, -16, 4, 6, unit.hp < unit.maxHp ? "#ffb15a" : "#ffe9a8");
+      return;
+    }
+    if (kind === "bronze") {
+      rect(ctx, -16, -28, 32, 28, "#8d6234");
+      rect(ctx, -18, -32, 8, 8, "#4a3424");
+      rect(ctx, 10, -32, 8, 8, "#4a3424");
+      rect(ctx, -16, -16, 4, 4, "#ffb15a");
+      rect(ctx, 12, -16, 4, 4, "#7fd0c8");
+      rect(ctx, -8, -24, 16, 14, "#e0a15a");
+      rect(ctx, -5, -20, 4, 3, "#2a2118");
+      rect(ctx, 1, -20, 4, 3, "#2a2118");
+      rect(ctx, -3, -12, 6, 2, "#4a3424");
+      rect(ctx, -20, -8, 40, 8, "#6a4a2c");
+    }
+  }
+
   function foe(ctx, unit, x, y, time, step, pose) {
     const breathe = step ? (step === 2 ? .055 : -.035) : Math.sin(time / 545 + unit.x) * .018;
     const paint = {
@@ -240,10 +297,10 @@ const Pixel = (() => {
       shade: ["#473a59", "#795d8a", "#a27bad", "#fbd5ac"],
       sentinel: ["#4b3c2e", "#b1774e", "#edab60", "#fff4bd"],
       boss: ["#3c374d", "#5d506f", "#b192a9", "#ffe2ad"],
-    }[unit.kind];
+    }[unit.kind] || ["#000", "#888", "#ccc", "#fff"];
     const [dark, mid, bright, glow] = paint;
     const boss = unit.kind === "boss";
-    const scale = boss ? 1.65 : 1;
+    const scale = boss ? 1.65 : unit.kind === "bronze" ? 1.45 : unit.kind === "ember" ? 0.9 : 1;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(scale * ((pose.sx ?? 1) - breathe), scale * ((pose.sy ?? 1) + breathe));
@@ -257,6 +314,8 @@ const Pixel = (() => {
       rect(ctx, -8, -27, 6, 3, "#50324a"); rect(ctx, 2, -27, 6, 3, "#50324a");
       rect(ctx, -7, -26, 4, 1, glow); rect(ctx, 3, -26, 4, 1, glow);
       star(ctx, 0, -9, 5, "#e4b979", true);
+    } else if (["spine", "charger", "kite", "binder", "ember", "lamp", "bronze"].includes(unit.kind)) {
+      drawNovel(ctx, unit, time);
     } else {
       poly(ctx, [[-13, -3], [-12, -11], [-8, -14], [-7, -20], [-2, -20], [1, -17], [5, -21], [10, -19], [10, -14], [14, -8], [13, -3], [8, 1], [-8, 1]], mid, dark, 2);
       poly(ctx, [[-10, -10], [-7, -16], [4, -16], [9, -13], [10, -9], [6, -5], [-6, -5]], bright);
@@ -283,6 +342,7 @@ const Pixel = (() => {
     const direction = Math.sign(dx) || 1;
     const charge = Math.sin(t * Math.PI);
     if (strike.kind === "boss") return { ...from, sx: 1 + charge * .09, sy: 1 + charge * .08 };
+    if (strike.kind === "bronze") return { ...from, sx: 1 + charge * .05, sy: 1 + charge * .14 };
     if (strike.kind === "ranged") {
       const recoil = t > .32 ? Math.max(0, 1 - (t - .32) / .42) : 0;
       return { ...from, x: from.x - direction * 10 * recoil,
@@ -324,12 +384,12 @@ const Pixel = (() => {
 
   function groundShadow(ctx, unit, position) {
     const y = position.shadowY ?? position.y;
-    const width = unit.kind === "boss" ? 24 : unit.side === "ally" ? 12 : 13;
+    const width = bulky(unit.kind) ? 24 : unit.side === "ally" ? 12 : 13;
     const airborne = Math.max(0, y - position.y);
     ctx.save();
     ctx.globalAlpha = .62 - Math.min(.37, airborne / 115);
     ctx.beginPath();
-    ctx.ellipse(position.x, y + 1, width, unit.kind === "boss" ? 5 : 3.5, 0, 0, 2 * Math.PI);
+    ctx.ellipse(position.x, y + 1, width, bulky(unit.kind) ? 5 : 3.5, 0, 0, 2 * Math.PI);
     ctx.fillStyle = "#13191b";
     ctx.fill();
     ctx.restore();
@@ -347,6 +407,7 @@ const Pixel = (() => {
       if (flip) ctx.scale(-1, 1);
       ctx.imageSmoothingEnabled = false;
       paintHero(ctx, unit, step);
+      if (unit.snared) ring(ctx, 0, 2, 9, "#e0b15a", 1.6);
       ctx.restore();
     } else {
       foe(ctx, unit, x, y, time, step, p);
@@ -361,7 +422,7 @@ const Pixel = (() => {
 
   function enemyHp(ctx, actor, actors) {
     const { unit, position } = actor;
-    const hull = unit.kind === "boss" ? 34 : 28;
+    const hull = bulky(unit.kind) ? 34 : 28;
     const y = (position.shadowY ?? position.y) + 5;
     const behindAnother = actors.some(other => other !== actor && Math.abs(other.position.x - position.x) < 20
       && y < other.position.y && y + 8 > other.position.y - (other.unit.side === "ally" ? 54 : 22));
@@ -399,7 +460,7 @@ const Pixel = (() => {
 
   function targetMarker(ctx, actor, cast, mode) {
     const { unit, position: { x, y } } = actor;
-    const markerY = y - (unit.kind === "boss" ? 74 : unit.side === "ally" ? 70 : 35);
+    const markerY = y - (bulky(unit.kind) ? 74 : unit.side === "ally" ? 70 : unit.kind === "kite" ? 46 : 35);
     if (mode === "heal") {
       poly(ctx, diamond(x, markerY, 12, 10), cast.ink, cast.edge, 1.5);
       plus(ctx, x, markerY, 5, cast.edge);
@@ -424,7 +485,7 @@ const Pixel = (() => {
   const fxColors = {
     move: "#d9efd0", arrow: "#ffdf91", powershot: "#ffb858", seed: "#d8ef9b",
     sword: "#edecff", leap: "#9aeaff", enemyBolt: "#ffa875", enemyHit: "#ff9a8a",
-    heal: "#8effc4", boss: "#ff959c", light: "#ffdb8a",
+    heal: "#8effc4", boss: "#ff959c", cleave: "#f0a35a", bind: "#d6e38a", light: "#ffdb8a",
   };
 
   function beam(ctx, x, y, radius, color, opacity) {
@@ -673,8 +734,8 @@ const Pixel = (() => {
     const tree = point(cell);
     return actors.some(({ unit, position, depth }) => {
       if (cell.x + cell.y < depth) return false;
-      const halfWidth = unit.kind === "boss" ? 32 : unit.side === "ally" ? 22 : 15;
-      const height = unit.kind === "boss" ? 66 : unit.side === "ally" ? 60 : 25;
+      const halfWidth = bulky(unit.kind) ? 32 : unit.side === "ally" ? 22 : 15;
+      const height = bulky(unit.kind) ? 66 : unit.side === "ally" ? 60 : 25;
       return Math.abs(tree.x - position.x) < 22 + halfWidth
         && position.y + 5 > tree.y - 52 && position.y - height < tree.y;
     });
@@ -685,8 +746,9 @@ const Pixel = (() => {
     const from = point(strike.from);
     const t = Math.max(0, Math.min(1, (time - strike.start) / strike.duration));
     const boss = strike.kind === "boss";
-    const color = boss ? "#d0a4ff" : "#ffc19a";
-    if (t > (boss ? 1 : .57)) return;
+    const bronze = strike.kind === "bronze";
+    const color = boss ? "#d0a4ff" : bronze ? "#f0b46a" : "#ffc19a";
+    if (t > (boss || bronze ? 1 : .57)) return;
     if (boss) {
       beam(ctx, from.x, from.y - 34, 42 + 53 * t, color, .53);
       ring(ctx, from.x, from.y + 2, 27 + t * 49, color, 2.5);
@@ -695,6 +757,10 @@ const Pixel = (() => {
         star(ctx, from.x + Math.cos(phase) * (39 + t * 24),
           from.y - 17 - i * 6 + Math.sin(phase) * 18, 4 + t * 2, color, true);
       }
+    } else if (bronze) {
+      ring(ctx, from.x, from.y - 8, 18 + t * 28, color, 2.4);
+      rect(ctx, from.x - 26 - t * 10, from.y - 18, 18, 3, color);
+      rect(ctx, from.x + 8 + t * 10, from.y - 18, 18, 3, color);
     } else {
       const x = from.x;
       const y = from.y - 35 - t * 8;
@@ -724,6 +790,11 @@ const Pixel = (() => {
     if (!cast) for (const cell of state.reach) overlay(ctx, cell, highlight[1] + "22");
     for (const cell of order) {
       if (state.danger.has(cell)) hazard(ctx, cell, time);
+      if (state.omen?.has(cell)) {
+        const p = point(cell);
+        poly(ctx, diamond(p.x, p.y, 18, 9), "#ffd56aaa", "#fff3c4", 2);
+        star(ctx, p.x, p.y - 1, 5, "#fff3c4", true);
+      }
       if (cast && reachable.has(cell)) skillTile(ctx, cell, cast, activeTargets.has(cell));
       else if (activeTargets.has(cell)) overlay(ctx, cell, ...highlight);
       if (state.enemyStrike?.target === cell || bossFocus === cell) {

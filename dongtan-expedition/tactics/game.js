@@ -21,7 +21,7 @@
     { actor: "y", move: [5, 6], target: [6, 6], bossPosition: [6, 6] },
     { actor: "j", move: [7, 9], target: [6, 8] },
     { actor: "s", move: [6, 9], target: [5, 9], wounds: { y: 12 } },
-    { actor: "y", move: [7, 8], target: [7, 7], bossPosition: [7, 7] },
+    { actor: "y", move: [8, 8], target: [7, 8] },
   ];
   const stageTabs = [...document.querySelectorAll("[data-stage]")];
   const cleared = new Set();
@@ -78,13 +78,13 @@
       ...profile, x: stage.allies[i][0], y: stage.allies[i][1], maxHp: profile.hp,
       skillUses: profile.skill.uses, side: "ally", moved: false, attacked: false, skillUsed: false, acted: false,
     }));
-    units.push(...stage.enemies.map(([kind, x, y], i) => ({
-      ...ENEMIES[kind], id: `enemy-${i}`, side: "enemy", kind, x, y, maxHp: ENEMIES[kind].hp, flip: false,
+    units.push(...stage.enemies.map(([kind, x, y, extra], i) => ({
+      ...ENEMIES[kind], ...(extra || {}), id: `enemy-${i}`, side: "enemy", kind, x, y, maxHp: ENEMIES[kind].hp, flip: false,
     })));
     state = {
       index, stage, demo, cells: rows.flat().filter(Boolean), cell, units, round: 1, phase: "ally", theme: stage.theme,
       selected: units[0], mode: "move", cursor: null, fx: [], lit: new Set(),
-      targets: new Set(), reach: [], path: [], danger: new Set(), bossFocus: null, event: stage.advice,
+      targets: new Set(), reach: [], path: [], danger: new Set(), omen: new Set(), bossFocus: null, event: stage.advice,
       motion: null, enemyStrike: null, busy: false, scripted: false, autoEnding: false, result: null, hintOverride: "",
     };
     selectedForButtons = null;
@@ -213,7 +213,7 @@
     if (!cell) { info.hidden = true; return; }
     const u = occupant(cell);
     info.hidden = false;
-    info.textContent = u ? `${u.name} · 체력 ${u.hp}/${u.maxHp}` : cell.name;
+    info.textContent = !u ? cell.name : u.text ? `${u.hp}/${u.maxHp}` : `${u.name} · 체력 ${u.hp}/${u.maxHp}`;
   }
 
   function getHint() {
@@ -363,13 +363,152 @@
   }
 
   function predictDanger() {
-    if (state.stage.objective !== "boss") return;
-    const bossAlive = live("enemy").some(unit => unit.kind === "boss");
-    const focused = bossAlive
-      ? live("ally").reduce((lowest, unit) => !lowest || unit.hp < lowest.hp ? unit : lowest, null)
-      : null;
-    state.bossFocus = focused;
-    state.danger = new Set(focused ? areaAround(state.cell(focused.x, focused.y)) : []);
+    const legacyBoss = state.stage.objective === "boss" && live("enemy").some(unit => unit.kind === "boss");
+    if (legacyBoss) {
+      const focused = live("ally").reduce((lowest, unit) => !lowest || unit.hp < lowest.hp ? unit : lowest, null);
+      state.bossFocus = focused;
+      state.danger = new Set(focused ? areaAround(state.cell(focused.x, focused.y)) : []);
+      return;
+    }
+    state.bossFocus = null;
+    const marks = specialMarks();
+    state.danger = marks.harm;
+    state.omen = marks.omen;
+  }
+
+  function aimDir(unit) {
+    const ally = live("ally").reduce((best, other) => !best || distance(unit, other) < distance(unit, best) ? other : best, null);
+    if (!ally) return [0, 1];
+    const dx = ally.x - unit.x;
+    const dy = ally.y - unit.y;
+    if (Math.abs(dx) >= Math.abs(dy) && dx) return [Math.sign(dx), 0];
+    if (dy) return [0, Math.sign(dy)];
+    return [Math.sign(dx) || 0, 1];
+  }
+
+  function ray(origin, dx, dy, length) {
+    const cells = [];
+    for (let step = 1; step <= length; step += 1) {
+      const tile = state.cell(origin.x + dx * step, origin.y + dy * step);
+      if (!tile) break;
+      cells.push(tile);
+    }
+    return cells;
+  }
+
+  function ringCells(unit, radius) {
+    const cells = [];
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        if (Math.abs(dx) + Math.abs(dy) !== radius) continue;
+        const tile = state.cell(unit.x + dx, unit.y + dy);
+        if (tile) cells.push(tile);
+      }
+    }
+    return cells;
+  }
+
+  function chargePlan(unit) {
+    const [dx, dy] = aimDir(unit);
+    const start = state.cell(unit.x, unit.y);
+    const path = [start];
+    let hit = null;
+    for (let step = 1; step <= unit.move; step += 1) {
+      const next = state.cell(unit.x + dx * step, unit.y + dy * step);
+      if (!next || !Number.isFinite(next.cost)) break;
+      const prev = path[path.length - 1];
+      if (Math.abs(prev.height - next.height) > 1) break;
+      const blocking = occupant(next);
+      if (blocking) {
+        if (blocking.side === "ally") hit = blocking;
+        break;
+      }
+      path.push(next);
+    }
+    return { path, hit };
+  }
+
+  function bestStep(unit, scoreFor) {
+    if (!live("ally").length) return null;
+    let best = null;
+    for (const [dest, route] of walk(unit)) {
+      const score = scoreFor(dest, route);
+      if (!best || score > best.score) best = { dest, route, score };
+    }
+    return best;
+  }
+
+  function bronzePlan(unit) {
+    const odd = state.round % 2 === 1;
+    if (!odd) return { harm: ringCells(unit, 2), summon: null, name: "충격고리" };
+    const [dx, dy] = aimDir(unit);
+    const harm = ray(unit, dx, dy, unit.line || 3);
+    const blocked = new Set(harm);
+    const options = directions.map(([x, y]) => state.cell(unit.x + x, unit.y + y))
+      .filter(tile => tile && Number.isFinite(tile.cost) && !occupant(tile));
+    const summon = unit.summons < 2 ? options.find(tile => !blocked.has(tile)) || options[0] || null : null;
+    return { harm, summon, name: "파열" };
+  }
+
+  function specialMarks() {
+    const harm = [];
+    const omen = [];
+    for (const unit of live("enemy")) {
+      if (unit.kind === "spine") {
+        const [dx, dy] = aimDir(unit);
+        harm.push(...ray(unit, dx, dy, unit.line || 4));
+      } else if (unit.kind === "charger") {
+        const plan = chargePlan(unit);
+        harm.push(...plan.path.slice(1));
+        if (plan.hit) harm.push(state.cell(plan.hit.x, plan.hit.y));
+      } else if (unit.kind === "kite") {
+        const step = bestStep(unit, dest => {
+          const dists = live("ally").map(ally => distance(dest, ally));
+          const minD = Math.min(...dists);
+          const canShoot = live("ally").some(ally => {
+            const gap = distance(dest, ally);
+            return gap >= 3 && gap <= unit.range;
+          });
+          return (minD <= 2 ? -400 : 220) + (canShoot ? 90 : 0) + Math.min(minD, 7) * 8;
+        });
+        const pos = step?.dest || unit;
+        const target = live("ally").filter(ally => distance(pos, ally) <= unit.range)
+          .sort((a, b) => distance(pos, a) - distance(pos, b) || a.hp - b.hp)[0];
+        if (target) harm.push(state.cell(target.x, target.y));
+      } else if (unit.kind === "binder") {
+        const step = bestStep(unit, dest => -Math.min(...live("ally").map(ally => distance(dest, ally))) * 10);
+        const pos = step?.dest || unit;
+        const target = live("ally").filter(ally => distance(pos, ally) <= unit.range)
+          .sort((a, b) => distance(pos, a) - distance(pos, b) || a.hp - b.hp)[0];
+        if (target) harm.push(state.cell(target.x, target.y));
+      } else if (unit.kind === "ember" && unit.fuse) {
+        harm.push(...areaAround(state.cell(unit.x, unit.y)));
+      } else if (unit.kind === "lamp") {
+        const step = bestStep(unit, dest => -Math.min(...live("ally").map(ally => distance(dest, ally))) * 10);
+        const pos = step?.dest || unit;
+        const target = live("ally").filter(ally => distance(pos, ally) <= 1)
+          .sort((a, b) => a.hp - b.hp)[0];
+        if (target) harm.push(state.cell(target.x, target.y));
+      } else if (unit.kind === "bronze") {
+        const plan = bronzePlan(unit);
+        harm.push(...plan.harm);
+        if (plan.summon) omen.push(plan.summon);
+      }
+    }
+    return { harm: new Set(harm.filter(Boolean)), omen: new Set(omen.filter(Boolean)) };
+  }
+
+  function spawnEmber(cell) {
+    const profile = ENEMIES.ember;
+    state.units.push({
+      ...profile, id: `ember-${state.units.length}`, side: "enemy", kind: "ember",
+      x: cell.x, y: cell.y, hp: profile.hp, maxHp: profile.hp, fuse: false, flip: false,
+    });
+  }
+
+  function riposte(attacker, target) {
+    if (target.kind !== "lamp" || target.hp <= 0 || distance(attacker, target) > 1) return "";
+    return ` · 되치기 ${damage(attacker, target.attack, "enemyHit")}`;
   }
 
   function activateLantern(unit) {
@@ -406,7 +545,7 @@
     if (mode === "leap") {
       let outcome;
       const strike = () => {
-        outcome = damage(target, power, "leap", unit.skill.damageMultiplier);
+        outcome = damage(target, power, "leap", unit.skill.damageMultiplier) + riposte(unit, target);
         current.event = `${unit.name} · ${names.leap} · ${outcome}`;
         GameAudio.play("leap");
         update();
@@ -422,7 +561,7 @@
       if (state !== current) return null;
     }
     GameAudio.play(effect === "sword" ? "sword" : "impact");
-    return damage(target, power + (mode === "powershot" ? 4 : 0), effect);
+    return damage(target, power + (mode === "powershot" ? 4 : 0), effect) + riposte(unit, target);
   }
 
   function nearestAttackTarget(unit) {
@@ -553,7 +692,7 @@
     else {
       updateCursor(cell);
       if (member) {
-        state.event = `${member.name} · 체력 ${member.hp}/${member.maxHp} · 방어 ${member.defense}`;
+        state.event = member.text ? `${member.name} · ${member.text}` : `${member.name} · 체력 ${member.hp}/${member.maxHp} · 방어 ${member.defense}`;
         $("#event").textContent = state.event;
       }
     }
@@ -563,7 +702,8 @@
     if (state.result) return true;
     const enemies = live("enemy");
     const litBoth = state.stage.objective === "lanterns" && state.lit.size === 2;
-    const bossDefeated = state.stage.objective === "boss" && !enemies.some(unit => unit.kind === "boss");
+    const bossKind = state.stage.bossKind || "boss";
+    const bossDefeated = state.stage.objective === "boss" && !enemies.some(unit => unit.kind === bossKind);
     const won = enemies.length === 0 || litBoth || bossDefeated;
     if (!won && live("ally").length) return false;
     state.result = won ? "win" : "loss";
@@ -613,9 +753,164 @@
     if (state === current) current.enemyStrike = null;
   }
 
+  async function moveAlong(unit, route) {
+    if (!route || route.path.length < 2) return true;
+    return moveUnit(unit, route.path);
+  }
+
+  async function spineTurn(unit) {
+    const current = state;
+    const [dx, dy] = aimDir(unit);
+    const line = ray(unit, dx, dy, unit.line || 4);
+    state.danger = new Set(line);
+    state.event = `${unit.name} · 관통 준비`;
+    update();
+    await wait(animTime(280));
+    if (state !== current) return;
+    const hits = [];
+    for (const tile of line) {
+      const ally = occupant(tile);
+      if (ally?.side === "ally") hits.push(damage(ally, unit.attack, "cleave"));
+      else addFx("cleave", tile);
+    }
+    state.danger.clear();
+    state.event = `${unit.name} · 관통${hits.length ? " · " + hits.join(" · ") : ""}`;
+    GameAudio.play("arrow");
+    update();
+    await wait(animTime(320));
+  }
+
+  async function chargerTurn(unit) {
+    const current = state;
+    const plan = chargePlan(unit);
+    state.event = `${unit.name} 돌진`;
+    update();
+    if (!await moveAlong(unit, plan)) return;
+    if (state !== current) return;
+    if (plan.hit?.hp > 0) await strikeAlly(unit, plan.hit);
+  }
+
+  async function kiteTurn(unit) {
+    const current = state;
+    const step = bestStep(unit, dest => {
+      const dists = live("ally").map(ally => distance(dest, ally));
+      const minD = Math.min(...dists);
+      const canShoot = live("ally").some(ally => {
+        const gap = distance(dest, ally);
+        return gap >= 3 && gap <= unit.range;
+      });
+      return (minD <= 2 ? -400 : 220) + (canShoot ? 90 : 0) + Math.min(minD, 7) * 8 - 0;
+    });
+    if (step && !await moveAlong(unit, step.route)) return;
+    if (state !== current) return;
+    const target = live("ally").filter(ally => distance(unit, ally) <= unit.range)
+      .sort((a, b) => distance(unit, a) - distance(unit, b) || a.hp - b.hp)[0];
+    if (target) await strikeAlly(unit, target);
+  }
+
+  async function binderTurn(unit) {
+    const current = state;
+    const step = bestStep(unit, dest => -Math.min(...live("ally").map(ally => distance(dest, ally))) * 10);
+    if (step && !await moveAlong(unit, step.route)) return;
+    if (state !== current) return;
+    const target = live("ally").filter(ally => distance(unit, ally) <= unit.range)
+      .sort((a, b) => distance(unit, a) - distance(unit, b) || a.hp - b.hp)[0];
+    if (!target) return;
+    target.bound = true;
+    const hit = damage(target, unit.attack, "bind");
+    state.event = `${unit.name} · 올가미 · ${hit}`;
+    GameAudio.play("enemy");
+    update();
+    await wait(animTime(280));
+  }
+
+  async function emberTurn(unit) {
+    const current = state;
+    if (unit.fuse) {
+      const tiles = areaAround(state.cell(unit.x, unit.y));
+      state.event = `${unit.name} 폭발`;
+      GameAudio.play("boss");
+      const hits = [];
+      for (const tile of tiles) {
+        const ally = occupant(tile);
+        if (ally?.side === "ally") hits.push(damage(ally, unit.attack, "cleave"));
+        else addFx("cleave", tile);
+      }
+      unit.hp = 0;
+      state.danger.clear();
+      state.event = `${unit.name} 폭발${hits.length ? " · " + hits.join(" · ") : ""}`;
+      update();
+      await wait(animTime(360));
+      return;
+    }
+    if (live("ally").some(ally => distance(unit, ally) <= 2)) {
+      unit.fuse = true;
+      state.event = `${unit.name}이 달아올라요. 다음 턴에 터져요.`;
+      update();
+      await wait(animTime(220));
+      return;
+    }
+    const step = bestStep(unit, dest => -Math.min(...live("ally").map(ally => distance(dest, ally))) * 10);
+    if (step) await moveAlong(unit, step.route);
+    if (state === current) update();
+  }
+
+  async function lampTurn(unit) {
+    const current = state;
+    const step = bestStep(unit, dest => -Math.min(...live("ally").map(ally => distance(dest, ally))) * 10);
+    if (step && !await moveAlong(unit, step.route)) return;
+    if (state !== current) return;
+    const target = live("ally").filter(ally => distance(unit, ally) <= 1)
+      .sort((a, b) => a.hp - b.hp)[0];
+    if (target) await strikeAlly(unit, target);
+  }
+
+  async function bronzeTurn(unit) {
+    const current = state;
+    const plan = bronzePlan(unit);
+    state.danger = new Set(plan.harm);
+    state.omen = new Set(plan.summon ? [plan.summon] : []);
+    state.enemyStrike = {
+      unit, from: state.cell(unit.x, unit.y), target: plan.harm[0] || state.cell(unit.x, unit.y),
+      kind: "bronze", start: performance.now(), duration: animTime(520),
+    };
+    state.event = `${unit.name} · ${plan.name} 준비`;
+    GameAudio.play("enemyWindup");
+    update();
+    await wait(animTime(520));
+    if (state !== current) return;
+    state.enemyStrike = null;
+    if (plan.summon && !occupant(plan.summon) && unit.summons < 2) {
+      spawnEmber(plan.summon);
+      unit.summons += 1;
+      addFx("light", plan.summon, "", 700);
+      GameAudio.play("lantern");
+    }
+    GameAudio.play("boss");
+    const hits = [];
+    for (const tile of plan.harm) {
+      const ally = occupant(tile);
+      if (ally?.side === "ally") hits.push(damage(ally, unit.attack, "cleave"));
+      else addFx("cleave", tile);
+    }
+    state.danger.clear();
+    state.omen.clear();
+    state.event = `${unit.name} · ${plan.name}${hits.length ? " · " + hits.join(" · ") : ""}`;
+    update();
+    await wait(animTime(420));
+  }
+
   async function enemyAction(unit) {
     focusUnit(unit);
     const current = state;
+    if (unit.hp <= 0) return;
+    if (unit.kind === "spine") return spineTurn(unit);
+    if (unit.kind === "charger") return chargerTurn(unit);
+    if (unit.kind === "kite") return kiteTurn(unit);
+    if (unit.kind === "binder") return binderTurn(unit);
+    if (unit.kind === "ember") return emberTurn(unit);
+    if (unit.kind === "lamp") return lampTurn(unit);
+    if (unit.kind === "bronze") return bronzeTurn(unit);
     if (unit.kind === "boss") {
       predictDanger();
       const focused = current.bossFocus;
@@ -693,10 +988,17 @@
       unit.moved = false;
       unit.attacked = false;
       unit.skillUsed = false;
+      unit.snared = false;
+      if (unit.bound) {
+        unit.moved = true;
+        unit.bound = false;
+        unit.snared = true;
+      }
     }
     current.selected = live("ally")[0];
-    current.mode = "move";
-    current.event = "새 라운드 · 아군이 다시 움직일 수 있어요.";
+    current.mode = current.selected.moved ? null : "move";
+    const tied = live("ally").filter(unit => unit.snared).map(unit => unit.name);
+    current.event = tied.length ? `${tied.join("·")}은 묶여 이동할 수 없어요.` : "새 라운드 · 아군이 다시 움직일 수 있어요.";
     update();
   }
 
@@ -713,7 +1015,8 @@
       }
       if (config.bossPosition) {
         const [x, y] = config.bossPosition;
-        Object.assign(live("enemy").find(unit => unit.kind === "boss"), { x, y });
+        const boss = live("enemy").find(unit => unit.kind === (current.stage.bossKind || "boss"));
+        if (boss) Object.assign(boss, { x, y });
       }
     }
     const unit = current.selected;
@@ -754,8 +1057,9 @@
     const y = (event.clientY - rect.top) / rect.height * Pixel.view.height;
     const characters = live().filter(unit => {
       const p = Pixel.point(state.cell(unit.x, unit.y));
-      const size = unit.kind === "boss" ? 34 : 20;
-      const height = unit.kind === "boss" ? 69 : unit.side === "ally" ? 60 : 24;
+      const giant = unit.kind === "boss" || unit.kind === "bronze";
+      const size = giant ? 34 : 20;
+      const height = giant ? 69 : unit.side === "ally" ? 60 : 24;
       return Math.abs(p.x - x) < size && y < p.y - 7 && y > p.y - height;
     }).sort((a, b) => b.x + b.y - a.x - a.y);
     const cell = Pixel.project(state.cells, x, y);

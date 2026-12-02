@@ -26,6 +26,13 @@ const ENEMIES = {
   shade: { name: "그늘 정령", hp: 15, attack: 6, defense: 1, move: 3, range: 1 },
   sentinel: { name: "등불 도깨비", hp: 18, attack: 7, defense: 2, move: 2, range: 1 },
   boss: { name: "그림자 수문장", hp: 72, attack: 10, defense: 2, move: 0, range: 0 },
+  spine: { name: "가시호저", hp: 13, attack: 5, defense: 1, move: 0, range: 0, line: 4, text: "직선 4칸 관통" },
+  charger: { name: "돌진멧돼지", hp: 15, attack: 6, defense: 1, move: 4, range: 1, text: "직선 돌진 후 들이받기" },
+  kite: { name: "거리사수", hp: 12, attack: 4, defense: 1, move: 2, range: 4, text: "거리를 두고 사격" },
+  binder: { name: "올가미덩굴", hp: 14, attack: 2, defense: 1, move: 1, range: 3, text: "다음 턴 이동을 묶음" },
+  ember: { name: "잔불", hp: 9, attack: 7, defense: 0, move: 1, range: 1, fuse: false, text: "붙으면 다음 턴 폭발" },
+  lamp: { name: "되치기 석등", hp: 16, attack: 5, defense: 2, move: 1, range: 1, text: "맞닿은 공격에 되치기" },
+  bronze: { name: "청동 문지기", hp: 60, attack: 8, defense: 2, move: 0, range: 0, line: 3, summons: 0, text: "직선 파열 · 두 칸 고리 · 잔불 소환" },
 };
 
 const STAGES = [
@@ -95,8 +102,8 @@ const STAGES = [
   },
   {
     name: "스테이지4", theme: "forest", detail: "정령을 모두 물리치세요.",
-    advice: "좁은 길목은 윤재가 맡고, 다민이 멀리 있는 솔방울부터 맞혀요.",
-    objective: "enemies", victory: "정령들이 숲길로 물러났어요. 다음은 스테이지5예요.",
+    advice: "붉은 칸은 관통이나 돌진이에요. 옆으로 비키고 가까운 적부터 처리해요.",
+    objective: "enemies", victory: "가시와 돌진이 멈췄어요. 다음은 스테이지5예요.",
     map: [
       "..t..t..t...",
       ".t........t.",
@@ -112,11 +119,11 @@ const STAGES = [
       "............",
     ],
     allies: [[6, 10], [5, 9], [7, 10]],
-    enemies: [["moss", 6, 8], ["pine", 4, 6], ["reed", 8, 7], ["moss", 5, 5], ["pine", 7, 4], ["drop", 3, 4], ["sentinel", 6, 3], ["sentinel", 8, 5]],
+    enemies: [["spine", 6, 5], ["spine", 8, 6], ["charger", 6, 8], ["charger", 5, 7], ["charger", 7, 6]],
   },
   {
     name: "스테이지5", theme: "river", detail: "등불 두 개를 밝히거나 정령을 모두 물리치세요.",
-    advice: "물에는 들어갈 수 없어요. 다리 앞에서 원거리를 줄인 뒤 등불을 켜요.",
+    advice: "사수는 거리를 유지해요. 올가미에 묶이면 그 턴은 이동할 수 없어요.",
     objective: "lanterns", victory: "등불 두 개가 밤길을 밝혔어요. 다음은 스테이지6예요.",
     victoryByDefeat: "여울의 정령을 모두 물리쳐 스테이지6으로 가는 길이 열렸어요.",
     map: [
@@ -134,12 +141,12 @@ const STAGES = [
       "............",
     ],
     allies: [[4, 9], [6, 10], [5, 9]],
-    enemies: [["drop", 4, 5], ["drop", 8, 5], ["reed", 5, 4], ["reed", 3, 4], ["pine", 7, 4], ["sentinel", 5, 3], ["reed", 8, 4], ["drop", 6, 2], ["sentinel", 4, 2]],
+    enemies: [["kite", 3, 4], ["kite", 6, 2], ["kite", 7, 3], ["binder", 4, 5], ["binder", 7, 5], ["binder", 5, 4]],
   },
   {
-    name: "스테이지6", theme: "shrine", detail: "그림자 수문장을 물리치세요.",
-    advice: "수문장은 체력이 가장 낮은 아군 주변을 노려요. 서로 떨어져 서세요.",
-    objective: "boss", victory: "세 친구가 마지막 별등불을 밝혔어요. 산 아래 마을에도 다시 별빛이 닿았어요.",
+    name: "스테이지6", theme: "shrine", detail: "청동 문지기를 물리치세요.",
+    advice: "붉은 칸을 비우세요. 홀수 턴은 직선 파열, 짝수 턴은 두 칸 고리예요.",
+    objective: "boss", bossKind: "bronze", victory: "세 친구가 마지막 별등불을 밝혔어요. 산 아래 마을에도 다시 별빛이 닿았어요.",
     map: [
       "..p1111p....",
       ".11111111...",
@@ -155,7 +162,7 @@ const STAGES = [
       "............",
     ],
     allies: [[5, 10], [7, 9], [8, 10]],
-    enemies: [["shade", 6, 8], ["shade", 5, 7], ["drop", 8, 6], ["sentinel", 6, 5], ["pine", 3, 5], ["drop", 8, 4], ["sentinel", 7, 3], ["boss", 6, 3]],
+    enemies: [["bronze", 6, 3], ["ember", 7, 8, { fuse: true }], ["lamp", 5, 5], ["lamp", 8, 6]],
   },
 ];
 
