@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151e1d">
+  <title>동탄 원정대</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="art.js" defer></script>
+  <script src="audio.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <h1>동탄 원정대</h1>
+      </div>
+      <nav class="stage-tabs" aria-label="스테이지">
+        <button type="button" data-stage="0" aria-label="1장 솔바람 숲"><span class="stage-number">1</span><span class="stage-state" aria-hidden="true"></span></button>
+        <button type="button" data-stage="1" aria-label="2장 달빛 여울"><span class="stage-number">2</span><span class="stage-state" aria-hidden="true"></span></button>
+        <button type="button" data-stage="2" aria-label="3장 별등 사당"><span class="stage-number">3</span><span class="stage-state" aria-hidden="true"></span></button>
+      </nav>
+      <details id="game-menu" class="game-menu">
+        <summary aria-label="게임 메뉴"><span aria-hidden="true">☰</span></summary>
+        <div class="menu-panel">
+          <button type="button" id="help">전투 수첩</button>
+          <button type="button" id="demo-move">이동 시연</button>
+          <button type="button" id="demo-skill">스킬 시연</button>
+          <button type="button" id="sound" aria-pressed="true">효과음 끄기</button>
+          <button type="button" id="music" aria-pressed="true">배경음악 끄기</button>
+          <button type="button" id="restart">다시 시작</button>
+          <a href="../index.html">게임 선택</a>
+        </div>
+      </details>
+    </header>
+    <main class="game">
+      <div class="stage-hud" id="stage-hud">
+        <div class="battle-heading">
+          <h2 id="stage-name"></h2>
+          <p id="objective"></p>
+        </div>
+        <div class="round" role="status"><span id="round-number"></span><strong id="phase"></strong></div>
+      </div>
+      <section class="battle-scene" id="scene" data-theme="forest" aria-label="전장">
+        <div class="backdrop" aria-hidden="true"></div>
+        <canvas id="board" width="1000" height="1060" tabindex="0" aria-label="격자 전장. 방향키로 칸을 고르고 Enter로 선택합니다." aria-describedby="hint"></canvas>
+      </section>
+      <section class="command" aria-label="전투 조작">
+        <div class="combat-caption">
+          <div class="messages"><p id="hint" aria-live="polite"></p><p id="event" aria-live="polite"></p></div>
+          <div class="target-info" id="target-info" aria-hidden="true" hidden></div>
+        </div>
+        <div class="unit-row">
+          <div class="unit-inspect" id="unit-inspect" aria-label="선택한 캐릭터의 특징">
+            <p class="unit-heading"><strong id="unit-name"></strong><span id="unit-role"></span><span id="unit-reach"></span></p>
+            <p id="unit-trait"></p>
+          </div>
+          <div class="camera-controls" role="group" aria-label="전장 화면">
+            <button type="button" id="camera-focus" title="선택한 아군으로 돌아가기"><span aria-hidden="true">⌖</span>아군</button>
+            <button type="button" id="camera-fit" aria-pressed="false"><span aria-hidden="true">▣</span><span id="camera-fit-label">전체</span></button>
+          </div>
+        </div>
+        <div class="party" id="party" role="group" aria-label="아군 선택"></div>
+        <div class="command-actions">
+          <div class="skills" role="group" aria-label="선택한 아군의 행동">
+            <button class="action" type="button" data-action="move"><span class="action-icon" aria-hidden="true">➜</span><span>이동</span></button>
+            <button class="action" type="button" data-action="attack"><span class="action-icon" id="attack-symbol" aria-hidden="true">➶</span><span>공격 <small id="attack-range"></small></span></button>
+            <div id="special-actions"></div>
+            <button class="action wait" type="button" data-action="wait"><span class="action-icon" aria-hidden="true">◷</span><span>대기</span></button>
+          </div>
+          <button type="button" id="end-turn" class="turn-button" title="남은 아군 행동을 마치고 적 턴 시작"><span aria-hidden="true">»</span><span>턴 넘기기</span></button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="intro-dialog" aria-labelledby="intro-title">
+    <div class="intro-layout">
+      <section class="intro-story">
+        <div class="intro-mark" aria-hidden="true">✦</div>
+        <h2 id="intro-title">동탄 원정대</h2>
+        <p>산속의 세 등불이 꺼진 밤, 다민·소민·윤재는 마을에 별빛을 되돌리기 위해 솔바람 숲으로 향합니다.</p>
+        <button type="button" id="start-journey" class="turn-button"><span>원정 시작</span><span aria-hidden="true">»</span></button>
+        <a class="text-button picker-return" href="../index.html">게임 선택</a>
+      </section>
+      <div class="intro-party" aria-hidden="true">
+        <canvas data-intro-hero="j" width="168" height="190"></canvas>
+        <canvas data-intro-hero="s" width="168" height="190"></canvas>
+        <canvas data-intro-hero="y" width="168" height="190"></canvas>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="help-dialog">
+    <div class="dialog-head"><h2>전투 수첩</h2><button type="button" id="close-help" aria-label="닫기">×</button></div>
+    <ol>
+      <li>하단 초상화에서 아군을 고르고 전장의 파란 칸으로 이동하세요.</li>
+      <li>이동 후 사거리 안에 적이 있으면 가장 가까운 적을 기본 공격합니다. 공격 버튼으로 직접 대상을 고를 수도 있어요.</li>
+      <li>기본 공격과 스킬은 한 턴에 각각 한 번 쓸 수 있습니다. 스킬 버튼에 이번 장의 남은 횟수가 표시되고, 소민의 이슬 치유에는 ∞가 표시돼요.</li>
+    </ol>
+    <p>아군 전원이 행동을 마치거나 대기하면 적 턴이 시작됩니다. <strong>턴 넘기기</strong>를 누르면 남은 행동을 건너뜁니다.</p>
+    <p>물에는 들어갈 수 없어요. 사당의 수문장은 현재 HP가 가장 낮은 아군과 그 상하좌우를 공격합니다. 붉은 빗금으로 범위를 확인하세요.</p>
+    <p>다음 장은 현재 장을 클리어하면 열립니다. 달빛 여울은 등불 두 개를 밝히거나 몬스터를 모두 물리치면 클리어예요.</p>
+    <p>세로 화면에서 전장은 확대되어 시작합니다. 드래그해서 전장을 살펴보고, 짧게 터치해서 칸을 선택하세요.</p>
+    <p>키보드로 <kbd>← ↑ ↓ →</kbd> 칸 선택 · <kbd>Enter</kbd> 실행 · <kbd>Q</kbd> 스킬 · <kbd>T</kbd> 턴 넘기기 · <kbd>Esc</kbd> 취소</p>
+    <a href="game-design.md" target="_blank" rel="noopener">캐릭터 능력치와 스킬 설계</a>
+  </dialog>
+  <dialog id="result-dialog">
+    <div class="result-star" aria-hidden="true">✦</div>
+    <p id="result-label"></p><h2 id="result-title"></h2><p id="result-description"></p>
+    <button type="button" id="result-action" class="turn-button"></button>
+    <button type="button" id="result-close" class="text-button">전장 보기</button>
+  </dialog>
+</body>
+</html>

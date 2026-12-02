@@ -450,6 +450,30 @@ dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5
 .rank-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: min(100%, 280px); margin-top: 8px; }
 .rank-tabs button { min-height: 44px; border: 2px solid #6f8270; background: #1b322b; }
 .rank-tabs button[aria-selected="true"] { border-color: #f0ca84; background: #5c4a2e; }
+#picker { background: linear-gradient(180deg, #16362b36, #101c17ee 70%), url('assets/forest.png') center 36% / cover; }
+.picker-inner { display: grid; justify-items: center; gap: 8px; padding: 22px 14px 18px; text-align: center; }
+.picker-mark { color: var(--gold); font-size: 22px; }
+.picker-lead { color: #e8e4c9; font-size: 15px; }
+.picker-cards { display: grid; gap: 10px; width: min(100%, 340px); margin-top: 6px; }
+.picker-card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 148px;
+  padding: 14px 12px;
+  border: 2px solid #c6a56a;
+  border-radius: var(--btn-radius);
+  background: #1b322be6;
+  box-shadow: var(--btn-shadow);
+  color: var(--ink);
+  text-decoration: none;
+}
+.picker-card strong { font-family: "AppleMyungjo", "Batang", Georgia, serif; font-size: 28px; line-height: 1.1; }
+.picker-card small { color: #e1e4ca; font-size: 14px; }
+.picker-faces { display: flex; gap: 6px; }
+.picker-faces img { width: 54px; height: 54px; object-fit: contain; image-rendering: pixelated; }
+.intro-inner { position: relative; }
+.intro-home { position: absolute; top: 10px; left: 10px; z-index: 2; }
 @media (max-height: 700px) {
   .hud { padding-block: 4px 5px; gap: 4px; }
   .member { height: 32px; }

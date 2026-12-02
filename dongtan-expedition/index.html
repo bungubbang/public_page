@@ -81,8 +81,38 @@
       </div>
     </section>
   </main>
+  <dialog id="picker" aria-labelledby="picker-title">
+    <div class="picker-inner">
+      <p class="picker-mark" aria-hidden="true">✦</p>
+      <h2 id="picker-title">동탄 원정대</h2>
+      <p class="picker-lead">어떤 원정을 떠날까요?</p>
+      <div class="picker-cards">
+        <button type="button" id="pick-runner" class="picker-card">
+          <span class="picker-faces" aria-hidden="true">
+            <img src="assets/portrait-damin.png" alt="">
+            <img src="assets/portrait-somin.png" alt="">
+            <img src="assets/portrait-yunjae.png" alt="">
+          </span>
+          <strong>달리기</strong>
+          <small>두 갈래 덧셈 길</small>
+        </button>
+        <a class="picker-card" href="tactics/index.html">
+          <span class="picker-faces" aria-hidden="true">
+            <img src="assets/sprite-damin.png" alt="">
+            <img src="assets/sprite-somin.png" alt="">
+            <img src="assets/sprite-yunjae.png" alt="">
+          </span>
+          <strong>전술 RPG</strong>
+          <small>세 장의 턴 전투</small>
+        </a>
+      </div>
+    </div>
+  </dialog>
   <dialog id="intro" aria-labelledby="intro-title">
     <div class="intro-inner">
+      <button type="button" class="icon-button intro-home" id="intro-home" aria-label="게임 선택">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-5.2v-6.2H10.2V21H5a1 1 0 0 1-1-1z"/></svg>
+      </button>
       <canvas id="intro-party" width="540" height="330" aria-hidden="true"></canvas>
       <h2 id="intro-title">동탄 원정대</h2>
       <fieldset class="difficulty-picker">

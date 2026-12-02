@@ -1,0 +1,907 @@
+"use strict";
+
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const canvas = $("#board");
+  const scene = $("#scene");
+  const stageHud = $("#stage-hud");
+  const intro = $("#intro-dialog");
+  const camera = { x: Pixel.view.width / 2, y: Pixel.view.height / 2, scale: 1, overview: false };
+  let cameraDrag = null;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const names = { move: "이동", attack: "공격", wait: "대기", ...Object.fromEntries(HEROES.map(({ skill }) => [skill.id, skill.name])) };
+  const demoScenes = [
+    { actor: "j", move: [4, 5], target: [4, 4] },
+    { actor: "s", move: [3, 5], target: [2, 5], wounds: { y: 12 } },
+    { actor: "y", move: [5, 6], target: [6, 6], bossPosition: [6, 6] },
+  ];
+  const stageTabs = [...document.querySelectorAll("[data-stage]")];
+  const cleared = new Set();
+  const heroCards = new Map();
+  let state;
+  let selectedForButtons = null;
+  let journeyStarted = false;
+
+  function distance(a, b) {
+    return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  }
+
+  function live(side) {
+    return state.units.filter(unit => unit.hp > 0 && (!side || unit.side === side));
+  }
+
+  function occupant(cell) {
+    return cell ? live().find(unit => unit.x === cell.x && unit.y === cell.y) : undefined;
+  }
+
+  function heroNeedsAction(unit) {
+    return unit.hp > 0 && !unit.acted;
+  }
+
+  function initializeCards() {
+    for (const profile of HEROES) {
+      const button = document.createElement("button");
+      button.className = "hero-card";
+      button.type = "button";
+      button.dataset.hero = profile.id;
+      button.title = `공격 ${profile.attack} · 방어 ${profile.defense} · 이동 ${profile.move}칸 · 사거리 ${profile.range}칸`;
+      button.innerHTML = `<span class="hero-status" aria-hidden="true"></span>
+        <canvas class="portrait" width="96" height="96" aria-hidden="true"></canvas>
+        <span class="hero-hp" aria-hidden="true"><span></span><span class="hp"></span></span>`;
+      Pixel.portrait(button.querySelector("canvas"), profile.id);
+      button.addEventListener("click", () => {
+        if (!canPlay()) return;
+        const unit = state.units.find(member => member.id === profile.id);
+        select(unit);
+        keepCellInView(state.cell(unit.x, unit.y));
+      });
+      $("#party").append(button);
+      heroCards.set(profile.id, button);
+    }
+  }
+
+  function startStage(index, demo = false) {
+    if (!stageUnlocked(index)) return;
+    if ($("#result-dialog").open) $("#result-dialog").close();
+    const stage = STAGES[index];
+    const rows = stage.map.map((row, y) => Array.from(row, (kind, x) =>
+      Math.abs(x - y) <= 5 ? { x, y, kind, ...TERRAIN[kind] } : undefined));
+    const cell = (x, y) => rows[y]?.[x];
+    const units = HEROES.map((profile, i) => ({
+      ...profile, x: stage.allies[i][0], y: stage.allies[i][1], maxHp: profile.hp,
+      skillUses: profile.skill.uses, side: "ally", moved: false, attacked: false, skillUsed: false, acted: false,
+    }));
+    units.push(...stage.enemies.map(([kind, x, y], i) => ({
+      ...ENEMIES[kind], id: `enemy-${i}`, side: "enemy", kind, x, y, maxHp: ENEMIES[kind].hp, flip: false,
+    })));
+    state = {
+      index, stage, demo, cells: rows.flat().filter(Boolean), cell, units, round: 1, phase: "ally", theme: stage.theme,
+      selected: units[0], mode: "move", cursor: null, fx: [], lit: new Set(),
+      targets: new Set(), reach: [], path: [], danger: new Set(), bossFocus: null, event: stage.advice,
+      motion: null, enemyStrike: null, busy: false, scripted: false, autoEnding: false, result: null, hintOverride: "",
+    };
+    selectedForButtons = null;
+    scene.dataset.theme = stage.theme;
+    if (!demo) GameAudio.setChapter(index);
+    $("#stage-name").textContent = stage.name;
+    centerCamera(state.selected, false);
+    update();
+    return state;
+  }
+
+  function stageUnlocked(index) {
+    return index === 0 || cleared.has(index - 1);
+  }
+
+  function openIntro() {
+    journeyStarted = false;
+    cleared.clear();
+    startStage(0);
+    if (!intro.open) intro.showModal();
+  }
+
+  function canPlay() {
+    return acceptsAction() && !state.scripted;
+  }
+
+  function acceptsAction() {
+    return journeyStarted && state.phase === "ally" && !state.busy && !state.autoEnding && !state.result;
+  }
+
+  function neighbors(cell) {
+    return directions.map(([x, y]) => state.cell(cell.x + x, cell.y + y)).filter(Boolean);
+  }
+
+  function walk(unit, budget = unit.move) {
+    const start = state.cell(unit.x, unit.y);
+    const routes = new Map([[start, { cost: 0, path: [start] }]]);
+    const queue = [start];
+    while (queue.length > 0) {
+      const from = queue.shift();
+      const route = routes.get(from);
+      for (const to of neighbors(from)) {
+        const total = route.cost + to.cost;
+        if (total > budget || Math.abs(from.height - to.height) > 1 || occupant(to)) continue;
+        if (routes.has(to) && routes.get(to).cost <= total) continue;
+        routes.set(to, { cost: total, path: [...route.path, to] });
+        queue.push(to);
+      }
+    }
+    return routes;
+  }
+
+  function skillFor(unit, id) {
+    return unit?.skill?.id === id ? unit.skill : undefined;
+  }
+
+  function canUse(unit, mode) {
+    if (!unit || !heroNeedsAction(unit)) return false;
+    if (mode === "move") return !unit.moved;
+    if (mode === "attack") return !unit.attacked;
+    if (mode === "wait") return true;
+    const skill = skillFor(unit, mode);
+    return Boolean(skill && !unit.skillUsed && unit.skillUses > 0);
+  }
+
+  function areaAround(cell) {
+    return cell ? [cell, ...neighbors(cell)].filter(tile => Number.isFinite(tile.cost)) : [];
+  }
+
+  function needsHealing(cell) {
+    const unit = occupant(cell);
+    return unit?.side === "ally" && unit.hp < unit.maxHp;
+  }
+
+  function targetCells(unit, mode) {
+    if (!canUse(unit, mode)) return new Set();
+    const inRange = (side, range) => live(side).filter(target => distance(unit, target) <= range).map(target => state.cell(target.x, target.y));
+    switch (mode) {
+      case "move": return new Set([...walk(unit).keys()].filter(cell => distance(unit, cell) > 0));
+      case "attack": return new Set(inRange("enemy", unit.range));
+      case "powershot": return new Set(inRange("enemy", 3));
+      case "heal": return new Set(inRange("ally", 3).filter(needsHealing));
+      case "leap": return new Set(inRange("enemy", unit.skill.range));
+      default: return new Set();
+    }
+  }
+
+  function select(unit) {
+    if (!unit || !heroNeedsAction(unit)) return;
+    state.selected = unit;
+    state.mode = canUse(unit, "move") ? "move" : null;
+    state.cursor = null;
+    update();
+  }
+
+  function setMode(mode) {
+    if (!canPlay() || !canUse(state.selected, mode)) return;
+    const unit = state.selected;
+    if (mode === "wait") {
+      unit.acted = true;
+      state.mode = null;
+      state.cursor = null;
+      state.event = `${unit.name} 대기.`;
+      completeAllyAction();
+      return;
+    }
+    state.mode = mode;
+    state.cursor = null;
+    update();
+  }
+
+  function updateCursor(cell, redrawTarget = true) {
+    state.cursor = cell;
+    state.path = state.mode === "move" && state.targets.has(cell)
+      ? walk(state.selected).get(cell)?.path.slice(1) ?? []
+      : [];
+    if (!redrawTarget) return;
+    const info = $("#target-info");
+    if (!cell) { info.hidden = true; return; }
+    const u = occupant(cell);
+    info.hidden = false;
+    info.textContent = u ? `${u.name} · 체력 ${u.hp}/${u.maxHp}` : cell.name;
+  }
+
+  function getHint() {
+    if (state.hintOverride) return state.hintOverride;
+    if (state.result) return state.result === "win" ? "스테이지를 클리어했습니다." : "원정대가 잠시 쉬어 갑니다.";
+    if (state.phase === "enemy") return "적이 움직이고 있습니다.";
+    if (state.autoEnding) return "아군 행동 완료 · 곧 적 턴이 시작됩니다.";
+    if (state.busy) return state.mode ? `${state.selected.name} · ${names[state.mode]}` : "행동 중";
+    const u = state.selected;
+    if (!state.mode) {
+      if (u.attacked) return `${u.name} · 스킬을 쓰거나 대기하세요.`;
+      if (u.skillUsed) return `${u.name} · 기본 공격을 하거나 대기하세요.`;
+      return `${u.name} · 기본 공격이나 스킬을 고르세요.`;
+    }
+    if (state.targets.size === 0) return state.mode === "heal" ? "범위 안에 다친 아군이 없어요." : "범위 안에 대상이 없어요.";
+    const hint = {
+      move: "파란 칸으로 이동 · 가까운 적 자동 공격",
+      attack: `${u.basic} · ${u.range}칸 안의 적을 선택하세요.`,
+      powershot: "별빛 화살 3칸 · 금빛 표식이 뜬 적을 고르세요.",
+      heal: "이슬 치유 3칸 · 초록 십자가 뜬 아군을 고르세요.",
+      leap: "도약 베기 1칸 · 보라색 표식이 뜬 적을 고르세요.",
+    }[state.mode];
+    return `${u.name} · ${hint}`;
+  }
+
+  function update() {
+    if (state.phase === "ally") predictDanger();
+    state.targets = acceptsAction() ? targetCells(state.selected, state.mode) : new Set();
+    const castRange = { attack: state.selected.range, powershot: 3, heal: 3, leap: state.selected.skill.range }[state.mode];
+    state.reach = castRange && acceptsAction()
+      ? state.cells.filter(cell => Number.isFinite(cell.cost) && distance(state.selected, cell) <= castRange)
+      : [];
+    updateCursor(state.cursor);
+    stageHud.dataset.phase = state.phase;
+    $("#round-number").textContent = `턴 ${String(state.round).padStart(2, "0")}`;
+    $("#phase").textContent = state.result ? (state.result === "win" ? "클리어" : "재도전") : state.phase === "ally" ? "아군 턴" : "적 턴";
+    const objectiveCount = state.stage.objective === "lanterns" ? ` 등불 ${state.lit.size}/2 · 정령 ${live("enemy").length}마리`
+      : state.stage.objective === "enemies" ? ` ${live("enemy").length}마리 남음` : "";
+    $("#objective").textContent = state.stage.detail + objectiveCount;
+    $("#hint").textContent = getHint();
+    $("#event").textContent = state.event;
+    for (const tab of stageTabs) {
+      const index = Number(tab.dataset.stage);
+      if (state.index === index) tab.setAttribute("aria-current", "step");
+      else tab.removeAttribute("aria-current");
+      const locked = !stageUnlocked(index);
+      tab.disabled = locked;
+      tab.title = locked ? "이전 장을 클리어하면 열립니다." : STAGES[index].name;
+      tab.querySelector(".stage-state").textContent = locked ? "▣" : cleared.has(index) ? "✓" : state.index === index ? "✦" : "";
+    }
+    for (const unit of state.units.filter(u => u.side === "ally")) {
+      const card = heroCards.get(unit.id);
+      card.setAttribute("aria-pressed", String(unit === state.selected));
+      card.disabled = !heroNeedsAction(unit) || !canPlay();
+      const status = unit.hp <= 0 ? "down" : unit.acted ? "done" : "ready";
+      const statusText = { down: "전투 불능", done: "턴 완료", ready: "행동 가능" }[status];
+      card.dataset.status = status;
+      card.querySelector(".hero-status").textContent = statusText;
+      card.querySelector(".hero-hp span").style.width = `${unit.hp / unit.maxHp * 100}%`;
+      card.querySelector(".hp").textContent = `${unit.hp}/${unit.maxHp}`;
+      card.setAttribute("aria-label", `${unit.name} · HP ${unit.hp}/${unit.maxHp} · ${statusText}`);
+    }
+    const selected = state.selected;
+    $("#unit-name").textContent = selected.name;
+    $("#unit-role").textContent = selected.role;
+    $("#unit-trait").textContent = selected.trait;
+    $("#unit-reach").textContent = `이동 ${selected.move} · 사거리 ${selected.range} · 방어 ${selected.defense}`;
+    $("#attack-range").textContent = `${selected.range}칸`;
+    $("#attack-symbol").textContent = { j: "➶", s: "❧", y: "⚔" }[selected.id];
+    $('[data-action="attack"]').title = `${selected.basic} · 사거리 ${selected.range}칸`;
+    if (selected.id !== selectedForButtons) {
+      selectedForButtons = selected.id;
+      const icons = { powershot: "➶", heal: "✚", leap: "⚔" };
+      const skill = selected.skill;
+      $("#special-actions").innerHTML = `<button class="action special" type="button" data-action="${skill.id}">
+          <span class="action-icon" aria-hidden="true">${icons[skill.id]}</span>
+          <span>${skill.name}<small class="skill-count"></small></span></button>`;
+    }
+    for (const button of document.querySelectorAll("[data-action]")) {
+      const mode = button.dataset.action;
+      button.disabled = !canPlay() || !canUse(selected, mode);
+      button.setAttribute("aria-pressed", String(mode === state.mode));
+      const skill = skillFor(selected, mode);
+      if (skill) {
+        const unlimited = !Number.isFinite(skill.uses);
+        const availability = unlimited ? "스테이지 사용 횟수 제한 없음" : `이번 장에서 ${selected.skillUses}회 남음`;
+        button.title = `${skill.text} · ${availability}`;
+        button.dataset.empty = String(selected.skillUses === 0);
+        button.querySelector(".skill-count").textContent = unlimited ? "∞" : `${selected.skillUses}/${skill.uses}`;
+      }
+    }
+    $("#end-turn").disabled = !canPlay();
+    $("#demo-move").disabled = state.busy || state.scripted || state.autoEnding;
+    $("#demo-skill").disabled = state.busy || state.scripted || state.autoEnding;
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  function animTime(ms) {
+    return reducedMotion.matches && !state.demo ? Math.min(120, ms) : ms;
+  }
+
+  function addFx(kind, cell, label = "", duration = 980, extra = {}) {
+    if (!cell) return;
+    state.fx.push({ kind, cell, label, start: performance.now(), duration: animTime(duration), ...extra });
+  }
+
+  async function moveUnit(unit, path, options = {}) {
+    if (path.length < 2) return true;
+    const current = state;
+    const speed = options.jump ? 735 : options.demo ? 460 : 165;
+    const duration = animTime(speed * (path.length - 1));
+    const motion = { unit, path, range: options.range, jump: options.jump, aim: options.aim, start: performance.now(), duration };
+    current.motion = motion;
+    if (!options.jump) addFx("move", path[0], "", 510);
+    GameAudio.play(options.jump ? "jump" : "step");
+    if (!options.jump) {
+      for (let i = 1; i < path.length - 1; i += 1) {
+        setTimeout(() => {
+          if (state === current && state.motion === motion) GameAudio.play("step");
+        }, duration * i / (path.length - 1));
+      }
+    }
+    if (options.strike) {
+      const strikeTime = Math.round(duration * .64);
+      await wait(strikeTime);
+      if (state !== current) return false;
+      options.strike();
+      await wait(duration - strikeTime);
+    } else {
+      await wait(duration);
+    }
+    if (state !== current) return false;
+    const last = path[path.length - 1];
+    const dx = Pixel.point(last).x - Pixel.point(path[path.length - 2]).x;
+    if (dx) unit.flip = dx < 0;
+    unit.x = last.x;
+    unit.y = last.y;
+    current.motion = null;
+    if (!options.jump) addFx("move", last, "", 520);
+    return true;
+  }
+
+  function predictDanger() {
+    if (state.stage.objective !== "boss") return;
+    const bossAlive = live("enemy").some(unit => unit.kind === "boss");
+    const focused = bossAlive
+      ? live("ally").reduce((lowest, unit) => !lowest || unit.hp < lowest.hp ? unit : lowest, null)
+      : null;
+    state.bossFocus = focused;
+    state.danger = new Set(focused ? areaAround(state.cell(focused.x, focused.y)) : []);
+  }
+
+  function activateLantern(unit) {
+    const cell = state.cell(unit.x, unit.y);
+    if (state.stage.objective !== "lanterns" || cell.kind !== "b" || state.lit.has(cell)) return false;
+    state.lit.add(cell);
+    addFx("light", cell, "", 980);
+    state.event = `${unit.name}이(가) 등불을 밝혔어요. ${state.lit.size}/2`;
+    GameAudio.play("lantern");
+    return true;
+  }
+
+  function damage(target, power, type, multiplier = 1) {
+    const amount = Math.max(1, power - target.defense) * multiplier;
+    target.hp = Math.max(0, target.hp - amount);
+    addFx(type, state.cell(target.x, target.y), String(amount), type === "leap" ? 1270 : 1000);
+    return `${target.name} 피해 ${amount}`;
+  }
+
+  function restoreHealth(cell, limit, kind) {
+    const unit = occupant(cell);
+    const amount = Math.min(limit, unit.maxHp - unit.hp);
+    unit.hp += amount;
+    addFx(kind, cell, `+${amount}`, 1200);
+    return `${unit.name} +${amount}`;
+  }
+
+  async function performAttack(unit, mode, from, cell, options) {
+    const current = state;
+    const target = occupant(cell);
+    const power = unit.attack;
+    const dx = Pixel.point(cell).x - Pixel.point(from).x;
+    if (dx) unit.flip = dx < 0;
+    if (mode === "leap") {
+      let outcome;
+      const strike = () => {
+        outcome = damage(target, power, "leap", unit.skill.damageMultiplier);
+        current.event = `${unit.name} · ${names.leap} · ${outcome}`;
+        GameAudio.play("leap");
+        update();
+      };
+      return await moveUnit(unit, [from, from], { ...options, jump: true, aim: cell, strike }) ? outcome : null;
+    }
+    const effect = mode === "attack" ? unit.effect : mode;
+    if (["arrow", "powershot", "seed"].includes(effect)) {
+      const duration = mode === "powershot" ? 525 : options.demo ? 385 : 245;
+      addFx("projectile", cell, "", duration, { from, effect });
+      GameAudio.play(effect);
+      await wait(animTime(duration));
+      if (state !== current) return null;
+    }
+    GameAudio.play(effect === "sword" ? "sword" : "impact");
+    return damage(target, power + (mode === "powershot" ? 4 : 0), effect);
+  }
+
+  function nearestAttackTarget(unit) {
+    return [...targetCells(unit, "attack")].sort((a, b) =>
+      distance(unit, a) - distance(unit, b) || occupant(a).hp - occupant(b).hp)[0];
+  }
+
+  async function execute(mode, cell, options = {}) {
+    const unit = state.selected;
+    const current = state;
+    if (!canUse(unit, mode) || !targetCells(unit, mode).has(cell)) return false;
+    const range = current.targets;
+    current.busy = true;
+    current.cursor = null;
+    const name = mode === "attack" ? unit.basic : names[mode];
+    current.event = `${unit.name} · ${name}`;
+    current.mode = mode;
+    update();
+    let pauseForEffect = mode !== "move";
+    if (mode === "move") {
+      const route = walk(unit).get(cell);
+      if (!await moveUnit(unit, route.path, { ...options, range })) return false;
+      unit.moved = true;
+      current.event = `${unit.name} 이동 완료 · 이동력 ${route.cost} 사용`;
+      const litLantern = activateLantern(unit);
+      if (litLantern && finishIfNeeded()) return true;
+      const target = nearestAttackTarget(unit);
+      if (target) {
+        const lanternMessage = litLantern ? current.event + " · " : "";
+        current.mode = "attack";
+        current.event = `${unit.name} · 자동 ${unit.basic}`;
+        update();
+        const outcome = await performAttack(unit, "attack", cell, target, options);
+        if (state !== current) return false;
+        pauseForEffect = true;
+        unit.attacked = true;
+        current.event = `${lanternMessage}${unit.name} 자동 ${unit.basic} · ${outcome}`;
+      }
+    } else {
+      const skill = skillFor(unit, mode);
+      if (skill && Number.isFinite(unit.skillUses)) {
+        unit.skillUses -= 1;
+        update();
+      }
+      const from = state.cell(unit.x, unit.y);
+      let outcome;
+      if (mode === "heal") {
+        GameAudio.play("heal");
+        if (from !== cell) {
+          const duration = 280;
+          addFx("projectile", cell, "", duration, { from, effect: "heal" });
+          await wait(animTime(duration));
+          if (state !== current) return false;
+        }
+        outcome = restoreHealth(cell, 10, mode);
+      } else {
+        outcome = await performAttack(unit, mode, from, cell, options);
+      }
+      if (state !== current) return false;
+      if (mode === "attack") unit.attacked = true;
+      else unit.skillUsed = true;
+      current.event = `${unit.name} · ${name} · ${outcome}`;
+      activateLantern(unit);
+    }
+    unit.acted = unit.attacked && (unit.skillUsed || unit.skillUses === 0);
+    current.mode = null;
+    current.busy = pauseForEffect;
+    update();
+    if (pauseForEffect) {
+      await wait(animTime(300));
+      if (state !== current) return false;
+    }
+    if (!finishIfNeeded()) {
+      current.busy = false;
+      if (unit.acted) completeAllyAction();
+      else update();
+    }
+    return true;
+  }
+
+  function completeAllyAction() {
+    if (!state.scripted) {
+      const next = live("ally").find(heroNeedsAction);
+      if (next) {
+        state.selected = next;
+        state.mode = canUse(next, "move") ? "move" : null;
+      } else {
+        queueEnemyTurn(animTime(420));
+      }
+    }
+    update();
+  }
+
+  function queueEnemyTurn(delay) {
+    const current = state;
+    current.autoEnding = true;
+    void wait(delay).then(() => {
+      if (state === current) void endTurn();
+    });
+  }
+
+  function skipRemainingActions() {
+    if (!canPlay()) return;
+    for (const unit of live("ally")) unit.acted = true;
+    state.mode = null;
+    state.cursor = null;
+    queueEnemyTurn(0);
+    update();
+  }
+
+  function chooseCell(cell) {
+    if (!canPlay() || !cell) return;
+    if (state.mode && state.targets.has(cell)) {
+      void execute(state.mode, cell);
+      return;
+    }
+    const member = occupant(cell);
+    if (member?.side === "ally") select(member);
+    else {
+      updateCursor(cell);
+      if (member) {
+        state.event = `${member.name} · 체력 ${member.hp}/${member.maxHp} · 방어 ${member.defense}`;
+        $("#event").textContent = state.event;
+      }
+    }
+  }
+
+  function finishIfNeeded() {
+    if (state.result) return true;
+    const enemies = live("enemy");
+    const litBoth = state.stage.objective === "lanterns" && state.lit.size === 2;
+    const bossDefeated = state.stage.objective === "boss" && !enemies.some(unit => unit.kind === "boss");
+    const won = enemies.length === 0 || litBoth || bossDefeated;
+    if (!won && live("ally").length) return false;
+    state.result = won ? "win" : "loss";
+    state.busy = false;
+    state.autoEnding = false;
+    state.mode = null;
+    state.cursor = null;
+    state.hintOverride = "";
+    if (won && !state.demo) cleared.add(state.index);
+    $("#result-label").textContent = won ? `CHAPTER ${state.index + 1} CLEAR` : "다시 도전";
+    $("#result-title").textContent = won ? (state.index === 2 ? "마지막 별등불" : "전투를 마쳤어요") : "용기를 모을 시간";
+    $("#result-description").textContent = won
+      ? (!litBoth && state.stage.victoryByDefeat) || state.stage.victory
+      : "세 친구가 전장에서 물러났어요. 이 스테이지를 다시 시작할 수 있어요.";
+    $("#result-action").textContent = won && state.index < STAGES.length - 1 ? "다음 스테이지 →" : won ? "원정 다시 시작" : "스테이지 다시 시작";
+    $("#result-dialog").showModal();
+    GameAudio.play(won ? "clear" : "loss");
+    update();
+    return true;
+  }
+
+  async function strikeAlly(unit, ally) {
+    const current = state;
+    const from = state.cell(unit.x, unit.y);
+    const target = state.cell(ally.x, ally.y);
+    const ranged = unit.range > 1;
+    const duration = animTime(ranged ? 755 : 620);
+    const windup = Math.round(duration * (ranged ? .33 : .55));
+    const flight = ranged ? Math.round(duration * .36) : 0;
+    unit.flip = Pixel.point(target).x < Pixel.point(from).x;
+    current.enemyStrike = { unit, from, target, kind: ranged ? "ranged" : "melee", start: performance.now(), duration };
+    current.event = `${unit.name} 공격 준비 · ${ally.name}`;
+    if (!ranged) GameAudio.play("enemyWindup");
+    update();
+    await wait(windup);
+    if (state !== current) return;
+    if (ranged) {
+      addFx("projectile", target, "", flight, { from, effect: "enemyBolt" });
+      GameAudio.play(unit.kind === "drop" ? "seed" : "arrow");
+      await wait(flight);
+      if (state !== current) return;
+    }
+    current.event = `${unit.name} 공격 · ${damage(ally, unit.attack, "enemyHit")}`;
+    GameAudio.play("enemy");
+    update();
+    await wait(duration - windup - flight);
+    if (state === current) current.enemyStrike = null;
+  }
+
+  async function enemyAction(unit) {
+    const current = state;
+    if (unit.kind === "boss") {
+      predictDanger();
+      const focused = current.bossFocus;
+      if (!focused) return;
+      const duration = animTime(520);
+      current.enemyStrike = {
+        unit, from: state.cell(unit.x, unit.y), target: state.cell(focused.x, focused.y), kind: "boss",
+        start: performance.now(), duration,
+      };
+      current.event = `${unit.name} · ${focused.name} 주변에 그림자 파동 준비`;
+      GameAudio.play("enemyWindup");
+      update();
+      await wait(duration);
+      if (state !== current) return;
+      current.enemyStrike = null;
+      GameAudio.play("boss");
+      const hits = [];
+      for (const tile of state.danger) {
+        const target = occupant(tile);
+        if (target?.side === "ally") hits.push(damage(target, unit.attack, "boss"));
+        else addFx("boss", tile);
+      }
+      state.event = `${unit.name} · 그림자 파동 · ${hits.join(" · ")}`;
+      state.danger.clear();
+      state.bossFocus = null;
+      update();
+      await wait(animTime(520));
+      return;
+    }
+    const allies = live("ally");
+    const detection = unit.range > 1 ? 6 : 5;
+    if (!unit.engaged && allies.every(ally => distance(unit, ally) > detection)) return;
+    unit.engaged = true;
+    const range = unit.range;
+    const routes = walk(unit);
+    let best = null;
+    for (const [destination, route] of routes) {
+      for (const ally of allies) {
+        const d = distance(destination, ally);
+        const score = d <= range ? ally.hp / 7 + route.cost * .8
+          : 100 + d * 8 + route.cost;
+        if (!best || score < best.score) best = { score, route, ally, canHit: d <= range };
+      }
+    }
+    if (!best) return;
+    state.event = `${unit.name} 행동 중`;
+    update();
+    if (!await moveUnit(unit, best.route.path)) return;
+    if (state !== current) return;
+    if (best.canHit) await strikeAlly(unit, best.ally);
+  }
+
+  async function endTurn() {
+    if (!state.autoEnding || state.phase !== "ally" || state.result) return;
+    const current = state;
+    current.autoEnding = false;
+    current.phase = "enemy";
+    current.cursor = null;
+    current.mode = null;
+    current.hintOverride = "";
+    current.busy = true;
+    current.event = "정령들의 움직임을 살펴보세요.";
+    update();
+    await wait(animTime(280));
+    if (state !== current) return;
+    for (const unit of live("enemy")) {
+      await enemyAction(unit);
+      if (state !== current || finishIfNeeded()) return;
+    }
+    current.round += 1;
+    current.phase = "ally";
+    current.busy = false;
+    for (const unit of live("ally")) {
+      unit.acted = false;
+      unit.moved = false;
+      unit.attacked = false;
+      unit.skillUsed = false;
+    }
+    current.selected = live("ally")[0];
+    current.mode = "move";
+    current.event = "새 라운드 · 아군이 다시 움직일 수 있어요.";
+    update();
+  }
+
+  async function demo(kind) {
+    const config = demoScenes[state.index];
+    const previous = state;
+    const previousCamera = { ...camera };
+    const current = startStage(state.index, true);
+    select(current.units.find(unit => unit.id === config.actor));
+    if (kind === "skill") {
+      for (const [id, amount] of Object.entries(config.wounds ?? {})) {
+        current.units.find(unit => unit.id === id).hp -= amount;
+      }
+      if (config.bossPosition) {
+        const [x, y] = config.bossPosition;
+        Object.assign(live("enemy").find(unit => unit.kind === "boss"), { x, y });
+      }
+    }
+    const unit = current.selected;
+    const skill = unit.skill.id;
+    const moveTarget = current.cell(...config.move);
+    const skillTarget = current.cell(...config.target);
+    const label = kind === "move" ? "이동 시연" : "스킬 시연";
+    current.scripted = true;
+    current.hintOverride = `${label} · ${unit.name}${kind === "skill" ? " · " + names[skill] : ""}`;
+    current.mode = "move";
+    current.cursor = moveTarget;
+    current.event = "이동 가능한 칸과 이동 경로";
+    update();
+    await wait(740);
+    if (state !== current || !await execute("move", moveTarget, { demo: true })) return;
+    if (kind === "skill") {
+      if (state !== current) return;
+      current.mode = skill;
+      current.cursor = skillTarget;
+      current.event = `${names[skill]} · 시전 위치 확인`;
+      update();
+      await wait(530);
+      if (state !== current || !await execute(skill, skillTarget, { demo: true })) return;
+    }
+    if (state !== current) return;
+    await wait(1100);
+    if (state !== current) return;
+    state = previous;
+    Object.assign(camera, previousCamera);
+    fitBoard();
+    state.event = "시연 완료 · 원래 전장으로 돌아왔어요.";
+    update();
+  }
+
+  function fromEvent(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width * Pixel.view.width;
+    const y = (event.clientY - rect.top) / rect.height * Pixel.view.height;
+    const characters = live().filter(unit => {
+      const p = Pixel.point(state.cell(unit.x, unit.y));
+      const size = unit.kind === "boss" ? 34 : 20;
+      const height = unit.kind === "boss" ? 69 : unit.side === "ally" ? 60 : 24;
+      return Math.abs(p.x - x) < size && y < p.y - 7 && y > p.y - height;
+    }).sort((a, b) => b.x + b.y - a.x - a.y);
+    const cell = Pixel.project(state.cells, x, y);
+    if (cell && state.targets.has(cell)) return cell;
+    const unit = characters.find(actor => state.targets.has(state.cell(actor.x, actor.y))) ?? characters[0];
+    return unit ? state.cell(unit.x, unit.y) : cell;
+  }
+
+  scene.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    if (event.target === canvas && event.pointerType === "mouse") canvas.focus({ preventScroll: true });
+    cameraDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, originX: camera.x, originY: camera.y, moved: false, stage: state };
+    scene.setPointerCapture(event.pointerId);
+  });
+  scene.addEventListener("pointermove", event => {
+    if (cameraDrag?.id === event.pointerId) {
+      const dx = event.clientX - cameraDrag.x;
+      const dy = event.clientY - cameraDrag.y;
+      if (!cameraDrag.moved && Math.hypot(dx, dy) < 6) return;
+      if (!cameraDrag.moved && !state.busy) updateCursor(null);
+      cameraDrag.moved = true;
+      scene.dataset.panning = "true";
+      camera.x = cameraDrag.originX - dx / camera.scale;
+      camera.y = cameraDrag.originY - dy / camera.scale;
+      placeCamera();
+    } else if (!cameraDrag && event.pointerType === "mouse" && event.target === canvas && canPlay()) {
+      const cell = fromEvent(event);
+      updateCursor(cell);
+      canvas.style.cursor = cell && (state.targets.has(cell) || occupant(cell)) ? "pointer" : "grab";
+    }
+  });
+  function endCameraDrag(event) {
+    if (cameraDrag?.id !== event.pointerId) return;
+    const drag = cameraDrag;
+    cameraDrag = null;
+    scene.dataset.panning = "false";
+    if (event.type === "pointerup" && !drag.moved && drag.stage === state) chooseCell(fromEvent(event));
+  }
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) scene.addEventListener(event, endCameraDrag);
+  scene.addEventListener("pointerleave", () => { if (!cameraDrag && canPlay()) updateCursor(null); });
+  canvas.addEventListener("keydown", event => {
+    const offsets = { ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowUp: [0, -1] };
+    if (offsets[event.key]) {
+      event.preventDefault();
+      if (!canPlay()) return;
+      const [x, y] = offsets[event.key];
+      const cell = state.cursor ?? state.cell(state.selected.x, state.selected.y);
+      const next = state.cell(cell.x + x, cell.y + y) ?? cell;
+      keepCellInView(next);
+      updateCursor(next);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      chooseCell(state.cursor ?? state.cell(state.selected.x, state.selected.y));
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || document.querySelector("dialog[open]") || !canPlay()) return;
+    const key = event.key.toLowerCase();
+    const actions = { m: "move", a: "attack", q: state.selected.skill.id, w: "wait" };
+    if (key === "escape") {
+      state.mode = null;
+      state.cursor = null;
+      update();
+    } else if (key === "t") {
+      event.preventDefault();
+      skipRemainingActions();
+    } else if (actions[key]) {
+      event.preventDefault();
+      setMode(actions[key]);
+    }
+  });
+  $(".skills").addEventListener("click", event => {
+    const button = event.target.closest("[data-action]");
+    if (button) setMode(button.dataset.action);
+  });
+  for (const tab of stageTabs) tab.addEventListener("click", () => {
+    const i = Number(tab.dataset.stage);
+    if (journeyStarted && stageUnlocked(i) && state.index !== i) startStage(i);
+  });
+  intro.addEventListener("cancel", event => event.preventDefault());
+  $("#start-journey").addEventListener("click", () => {
+    journeyStarted = true;
+    intro.close();
+    update();
+    GameAudio.begin()?.then(() => GameAudio.play("start"));
+  });
+  $("#restart").addEventListener("click", () => startStage(state.index));
+  $("#camera-focus").addEventListener("click", () => centerCamera(state.selected, false));
+  $("#camera-fit").addEventListener("click", () => centerCamera(state.selected, !camera.overview));
+  $("#end-turn").addEventListener("click", skipRemainingActions);
+  $("#demo-move").addEventListener("click", () => void demo("move"));
+  $("#demo-skill").addEventListener("click", () => void demo("skill"));
+  $("#help").addEventListener("click", () => $("#help-dialog").showModal());
+  $("#close-help").addEventListener("click", () => $("#help-dialog").close());
+  $("#result-close").addEventListener("click", () => $("#result-dialog").close());
+  $("#result-action").addEventListener("click", () => {
+    if (state.result !== "win") startStage(state.index);
+    else if (state.index + 1 < STAGES.length) startStage(state.index + 1);
+    else openIntro();
+  });
+  const gameMenu = $("#game-menu");
+  gameMenu.addEventListener("click", event => {
+    if (event.target.closest("button")) gameMenu.open = false;
+  });
+  document.addEventListener("pointerdown", event => {
+    if (gameMenu.open && !gameMenu.contains(event.target)) gameMenu.open = false;
+  });
+  for (const [id, key, label] of [["sound", "effects", "효과음"], ["music", "music", "배경음악"]]) {
+    $("#" + id).addEventListener("click", event => {
+      const on = GameAudio.toggle(key);
+      event.currentTarget.setAttribute("aria-pressed", String(on));
+      event.currentTarget.textContent = `${label} ${on ? "끄기" : "켜기"}`;
+      if (on) void GameAudio.begin();
+    });
+  }
+
+  initializeCards();
+  openIntro();
+  function placeCamera() {
+    const w = scene.clientWidth;
+    const h = scene.clientHeight;
+    const halfX = Math.min(Pixel.view.width / 2, w / (2 * camera.scale));
+    const halfY = Math.min(Pixel.view.height / 2, h / (2 * camera.scale));
+    camera.x = Math.max(halfX, Math.min(Pixel.view.width - halfX, camera.x));
+    camera.y = Math.max(halfY, Math.min(Pixel.view.height - halfY, camera.y));
+    canvas.style.transform = `translate3d(${w / 2 - camera.x * camera.scale}px, ${h / 2 - camera.y * camera.scale}px, 0)`;
+  }
+
+  function centerCamera(unit, overview) {
+    camera.overview = overview;
+    const subject = overview ? { x: Pixel.view.width / 2, y: Pixel.view.height / 2 } : Pixel.point(state.cell(unit.x, unit.y));
+    camera.x = subject.x;
+    camera.y = subject.y;
+    fitBoard();
+  }
+
+  function keepCellInView(cell) {
+    const target = Pixel.point(cell);
+    const dx = Math.abs(target.x - camera.x) * camera.scale;
+    const dy = Math.abs(target.y - camera.y) * camera.scale;
+    if (dx > scene.clientWidth / 2 - 32) camera.x = target.x;
+    if (dy > scene.clientHeight / 2 - 44) camera.y = target.y;
+    placeCamera();
+  }
+
+  function fitBoard() {
+    const width = scene.clientWidth;
+    const height = scene.clientHeight;
+    const fit = Math.min(width / Pixel.view.width, height / Pixel.view.height);
+    if (fit <= 0) return;
+    const control = $("#camera-fit");
+    control.setAttribute("aria-pressed", String(camera.overview));
+    const label = camera.overview ? "확대" : "전체";
+    control.setAttribute("aria-label", `전장 ${label} 보기`);
+    $("#camera-fit-label").textContent = label;
+    const zoom = Math.max(fit * 1.30, Math.min(width / Pixel.view.width * 1.75, height / Pixel.view.height * 1.07));
+    const scale = camera.overview ? fit : zoom;
+    camera.scale = scale;
+    canvas.style.width = `${Pixel.view.width * scale}px`;
+    canvas.style.height = `${Pixel.view.height * scale}px`;
+    const density = Math.max(2, Math.min(4, Math.ceil(scale * devicePixelRatio)));
+    if (canvas.width !== Pixel.view.width * density || canvas.height !== Pixel.view.height * density) {
+      canvas.width = Pixel.view.width * density;
+      canvas.height = Pixel.view.height * density;
+    }
+    placeCamera();
+  }
+  fitBoard();
+  new ResizeObserver(fitBoard).observe(scene);
+  function draw(now) {
+    state.fx = state.fx.filter(fx => now - fx.start <= fx.duration);
+    Pixel.paint(canvas, state, now);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();

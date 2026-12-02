@@ -19,6 +19,7 @@ const comboMeter = document.querySelector("#combo-meter");
 const comboMeterLabel = document.querySelector("#combo-meter-label");
 const laneButtons = [...document.querySelectorAll(".lane-touch")];
 const intro = document.querySelector("#intro");
+const picker = document.querySelector("#picker");
 const result = document.querySelector("#result");
 const ranking = document.querySelector("#ranking");
 const pauseLayer = document.querySelector("#pause-layer");
@@ -278,8 +279,19 @@ function paintSound() {
 
 function setRunControls(active) {
   pauseButton.disabled = !active;
-  homeButton.disabled = !active;
+  homeButton.disabled = false;
   if (!active) pauseButton.setAttribute("aria-pressed", "false");
+}
+
+function showPicker() {
+  if (intro.open) intro.close();
+  if (result.open) result.close();
+  if (ranking.open) ranking.close();
+  clearCountdown();
+  pauseState = null;
+  hidePause();
+  picker.showModal();
+  document.querySelector("#pick-runner").focus();
 }
 
 function paintMembers() {
@@ -552,10 +564,14 @@ function pauseRun() {
 }
 
 function askHome() {
-  if (!run || result.open || intro.open) return;
-  pauseRun();
-  pauseState = "confirm";
-  showPause("confirm");
+  if (run && !intro.open && !result.open) {
+    pauseRun();
+    pauseState = "confirm";
+    showPause("confirm");
+    return;
+  }
+  if (result.open) commitScore();
+  showPicker();
 }
 
 function finishResume() {
@@ -718,8 +734,7 @@ function abandonRun() {
   setRunControls(false);
   paintMembers();
   measureTrack();
-  intro.showModal();
-  document.querySelector("#begin").focus();
+  showPicker();
 }
 
 laneButtons.forEach((button, lane) => button.addEventListener("click", () => chooseLane(lane)));
@@ -767,7 +782,13 @@ document.querySelectorAll('[name="difficulty"]').forEach(input => {
   });
 });
 
-[intro, result, ranking].forEach(dialog => dialog.addEventListener("cancel", event => event.preventDefault()));
+[picker, intro, result, ranking].forEach(dialog => dialog.addEventListener("cancel", event => event.preventDefault()));
+document.querySelector("#pick-runner").addEventListener("click", () => {
+  picker.close();
+  intro.showModal();
+  document.querySelector("#begin").focus();
+});
+document.querySelector("#intro-home").addEventListener("click", showPicker);
 document.addEventListener("keydown", event => {
   if (intro.open || result.open || ranking.open || pauseState !== null || event.repeat) return;
   if (event.key === "ArrowLeft" || event.key === "1") {
@@ -818,5 +839,5 @@ RunnerArt.ready.then(() => {
   RunnerArt.intro(document.querySelector("#intro-party"));
   if (!run) measureTrack();
 });
-intro.showModal();
-document.querySelector("#begin").focus();
+picker.showModal();
+document.querySelector("#pick-runner").focus();
