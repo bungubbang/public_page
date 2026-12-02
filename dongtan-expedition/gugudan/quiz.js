@@ -20,7 +20,10 @@ const GugudanQuiz = (() => {
     return options[Math.floor(random() * options.length)];
   }
 
-  function makeChallenge(random, count = 30) {
+  const CLEAR_CORRECT = 30;
+  const FAIL_WRONG = 3;
+
+  function shufflePool(random) {
     const pool = [];
     for (let a = 2; a <= 9; a += 1) {
       for (let b = 1; b <= 9; b += 1) pool.push({ a, b, total: a * b });
@@ -31,17 +34,62 @@ const GugudanQuiz = (() => {
       pool[i] = pool[j];
       pool[j] = swap;
     }
-    return pool.slice(0, count).map((item) => {
-      const wrong = distractorFor(item.a, item.b, random);
-      const answer = random() < .5 ? 0 : 1;
+    return pool;
+  }
+
+  function asQuestion(item, random) {
+    const wrong = distractorFor(item.a, item.b, random);
+    const answer = random() < .5 ? 0 : 1;
+    return {
+      a: item.a,
+      b: item.b,
+      total: item.total,
+      options: answer === 0 ? [item.total, wrong] : [wrong, item.total],
+      answer,
+    };
+  }
+
+  function makeChallenge(random, count = 30) {
+    return shufflePool(random).slice(0, count).map((item) => asQuestion(item, random));
+  }
+
+  function createRun(random) {
+    const pool = shufflePool(random);
+    let cursor = 0;
+    let correct = 0;
+    let wrong = 0;
+    let finished = false;
+    const questions = [];
+
+    function snapshot() {
       return {
-        a: item.a,
-        b: item.b,
-        total: item.total,
-        options: answer === 0 ? [item.total, wrong] : [wrong, item.total],
-        answer,
+        correct,
+        wrong,
+        asked: questions.length,
+        cleared: finished && correct >= CLEAR_CORRECT,
+        failed: finished && wrong >= FAIL_WRONG,
+        finished,
+        questions: questions.slice(),
       };
-    });
+    }
+
+    function next() {
+      if (finished || cursor >= pool.length) return null;
+      const question = asQuestion(pool[cursor], random);
+      cursor += 1;
+      questions.push(question);
+      return question;
+    }
+
+    function judge(isCorrect) {
+      if (finished || questions.length === 0) return snapshot();
+      if (isCorrect) correct += 1;
+      else wrong += 1;
+      finished = correct >= CLEAR_CORRECT || wrong >= FAIL_WRONG;
+      return snapshot();
+    }
+
+    return { next, judge, snapshot };
   }
 
   function secondsFor(index) {
@@ -59,7 +107,7 @@ const GugudanQuiz = (() => {
     return a.at - b.at;
   }
 
-  return { learnSteps, distractorFor, makeChallenge, secondsFor, compareRanks };
+  return { learnSteps, distractorFor, makeChallenge, createRun, secondsFor, compareRanks, CLEAR_CORRECT, FAIL_WRONG };
 })();
 
 if (typeof module !== "undefined") module.exports = GugudanQuiz;

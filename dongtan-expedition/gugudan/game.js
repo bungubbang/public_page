@@ -12,8 +12,10 @@ let learnDan = 2;
 let learnIndex = 0;
 let learnPhase = "read";
 let challenge = null;
+let current = null;
 let questionIndex = 0;
 let correctCount = 0;
+let wrongCount = 0;
 let alive = [0, 1, 2];
 let startedAt = 0;
 let pausedAt = null;
@@ -193,10 +195,12 @@ function paintParty() {
 }
 
 function startChallenge() {
-  challenge = GugudanQuiz.makeChallenge(Math.random, 30);
+  challenge = GugudanQuiz.createRun(Math.random);
+  current = challenge.next();
   resolving = false;
   questionIndex = 0;
   correctCount = 0;
+  wrongCount = 0;
   alive = [0, 1, 2];
   finished = false;
   saved = false;
@@ -213,11 +217,10 @@ function startChallenge() {
 }
 
 function paintChallenge() {
-  const item = challenge[questionIndex];
-  document.querySelector("#progress").textContent = (questionIndex + 1) + " / 30";
-  document.querySelector("#play-equation").textContent = item.a + " × " + item.b + " = ?";
-  document.querySelector("#play-left").textContent = String(item.options[0]);
-  document.querySelector("#play-right").textContent = String(item.options[1]);
+  document.querySelector("#progress").textContent = correctCount + " / 30";
+  document.querySelector("#play-equation").textContent = current.a + " × " + current.b + " = ?";
+  document.querySelector("#play-left").textContent = String(current.options[0]);
+  document.querySelector("#play-right").textContent = String(current.options[1]);
   document.querySelector("#pop").hidden = true;
 }
 
@@ -229,7 +232,6 @@ function elapsedNow() {
 function tick(now) {
   frame = 0;
   if (finished || pausedAt !== null || document.querySelector("#screen-play").hidden) return;
-  const item = challenge[questionIndex];
   const limit = GugudanQuiz.secondsFor(questionIndex) * 1000;
   const spent = elapsedNow() - questionStart;
   const remain = Math.max(0, 1 - spent / limit);
@@ -255,22 +257,26 @@ function resolveChallenge(correct) {
   pop.hidden = false;
   pop.textContent = correct ? "정답!" : "앗!";
   beep(correct ? "ok" : "bad");
-  if (correct) correctCount += 1;
+  const state = challenge.judge(correct);
+  correctCount = state.correct;
+  wrongCount = state.wrong;
+  document.querySelector("#progress").textContent = correctCount + " / 30";
+  if (correct) pop.textContent = "정답!";
   else {
     alive.pop();
     paintParty();
+    pop.textContent = state.finished ? "앗!" : "앗! +1 문제";
   }
-  const done = questionIndex >= 29 || alive.length === 0;
-  const perfect = correctCount === 30;
-  if (!done) {
+  if (!state.finished) {
     questionIndex += 1;
+    current = challenge.next();
     setTimeout(() => {
       resolving = false;
       if (!finished) armQuestion();
     }, 450);
     return;
   }
-  finishChallenge(perfect && alive.length > 0);
+  finishChallenge(state.cleared);
 }
 
 function finishChallenge(cleared) {
@@ -285,6 +291,11 @@ function finishChallenge(cleared) {
   document.querySelector("#result-title").textContent = cleared ? "30문제 클리어!" : "도전 종료";
   document.querySelector("#result-correct").textContent = correctCount + " / 30";
   document.querySelector("#result-time").textContent = (Math.floor(time / 100) / 10).toFixed(1) + "초";
+  const extra = document.querySelector("#result-extra");
+  if (wrongCount > 0) {
+    extra.hidden = false;
+    extra.textContent = "오답 " + wrongCount + " · 총 " + (correctCount + wrongCount) + "문제";
+  } else extra.hidden = true;
   const badge = document.querySelector("#rank-badge");
   if (qualifies) {
     const rank = board.concat(entry).sort(GugudanQuiz.compareRanks).indexOf(entry) + 1;
@@ -366,10 +377,10 @@ document.querySelectorAll("#screen-blank .answer").forEach((button) => {
   button.addEventListener("click", () => chooseBlank(Number(button.dataset.choice)));
 });
 document.querySelector("#play-left").addEventListener("click", () => {
-  if (!finished && pausedAt === null) resolveChallenge(challenge[questionIndex].answer === 0);
+  if (!finished && pausedAt === null && current) resolveChallenge(current.answer === 0);
 });
 document.querySelector("#play-right").addEventListener("click", () => {
-  if (!finished && pausedAt === null) resolveChallenge(challenge[questionIndex].answer === 1);
+  if (!finished && pausedAt === null && current) resolveChallenge(current.answer === 1);
 });
 document.querySelector("#pause").addEventListener("click", () => {
   if (finished || pausedAt !== null) return;

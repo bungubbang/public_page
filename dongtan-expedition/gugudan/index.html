@@ -30,7 +30,7 @@
         <img src="../assets/portrait-yunjae.png" alt="">
       </div>
       <button type="button" class="choice" data-mode="learn"><strong>학습모드</strong><small>한 단씩 따라 읽고 빈칸 맞추기</small></button>
-      <button type="button" class="choice" data-mode="challenge"><strong>도전모드</strong><small>2단~9단 30문제</small></button>
+      <button type="button" class="choice" data-mode="challenge"><strong>도전모드</strong><small>정답 30개면 클리어</small></button>
       <p class="note">기록은 이 기기에만 저장돼요.</p>
     </section>
 
@@ -69,7 +69,7 @@
 
     <section id="screen-play" class="screen play" hidden>
       <div class="party" id="party" aria-label="원정대"></div>
-      <p class="meter"><span id="progress">1 / 30</span><span id="clock">0.0초</span></p>
+      <p class="meter"><span id="progress">0 / 30</span><span id="clock">0.0초</span></p>
       <p class="equation" id="play-equation">2 × 3 = ?</p>
       <div class="time-track" aria-hidden="true"><div id="time-bar"></div></div>
       <p class="pop" id="pop" hidden></p>
@@ -92,13 +92,14 @@
         <p><span>맞힌 문제</span><strong id="result-correct">0</strong></p>
         <p><span>걸린 시간</span><strong id="result-time">0.0초</strong></p>
       </div>
+      <p class="note" id="result-extra" hidden></p>
       <form id="name-form" hidden>
         <label for="runner-name">이름</label>
         <input id="runner-name" maxlength="8" value="원정대" autocomplete="off">
         <button type="submit" class="primary">기록하기</button>
       </form>
       <ol class="board" id="board"></ol>
-      <p class="note">이 기기에만 저장돼요. 클리어가 위이고, 클리어끼리는 시간이 짧을수록 상위예요.</p>
+      <p class="note">이 기기에만 저장돼요. 클리어가 위이고, 클리어끼리는 시간이 짧을수록 상위예요. 실패는 맞힌 수가 많을수록 위예요.</p>
       <button type="button" class="primary" id="retry">다시 도전</button>
       <button type="button" class="secondary" data-back="mode">모드 선택</button>
     </section>
