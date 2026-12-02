@@ -244,9 +244,9 @@ function paintGate() {
   const count = document.querySelector("#stage-count");
   if (mode === "learn") {
     const state = deck.snapshot();
-    count.textContent = (state.phase === "read" ? "따라 읽기 " : "빈칸 ") + (state.index + 1) + " / 9";
-    question.textContent = gate.reveal ? gate.a + " × " + gate.b + " = " + gate.total : gate.a + " × " + gate.b + " = ?";
-    course.dataset.theme = state.phase === "read" ? "forest" : "river";
+    count.textContent = (state.index + 1) + " / 9";
+    question.textContent = gate.a + " × " + gate.b + " = ?";
+    course.dataset.theme = "forest";
   } else {
     count.textContent = correctCount + " / 30";
     question.textContent = gate.a + " × " + gate.b + " = ?";
@@ -379,9 +379,9 @@ function resolve(correct, at, now) {
 }
 
 function eventDetail(correct, state) {
-  if (correct && mode === "learn") return run.last.reveal || deck.snapshot().phase === "blank" ? "통과!" : "통과!";
+  if (correct && mode === "learn") return "통과!";
   if (correct) return names[run.last.caster] + " · " + skills[run.last.caster] + "로 마지막 타격!";
-  if (mode === "learn") return "다시 골라요 · 정답 쪽이 빛나요";
+  if (mode === "learn") return "다시 골라요";
   const who = run.last.fallen ? names[run.last.fallen] + " 탈락" : "탈락";
   return state.finished ? "오답 · " + who : "오답 · " + who + " · +1 문제";
 }
@@ -604,7 +604,7 @@ function prepare(nextMode) {
   verdict.hidden = true;
   course.classList.remove("is-shaking");
   document.querySelector("#clock").textContent = formatTime(0);
-  document.querySelector("#stage-count").textContent = nextMode === "learn" ? "따라 읽기 1 / 9" : "0 / 30";
+  document.querySelector("#stage-count").textContent = nextMode === "learn" ? "1 / 9" : "0 / 30";
   setRunControls(true);
   show(null);
   clearCountdown();

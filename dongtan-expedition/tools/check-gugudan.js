@@ -26,6 +26,8 @@ function randomFrom(seed) {
   };
 }
 
+let gapPlus = 0;
+let gapMinus = 0;
 for (let run = 0; run < 400; run += 1) {
   const paper = quiz.makeChallenge(randomFrom(run + 1), 30);
   if (paper.length !== 30) fail("count " + paper.length);
@@ -39,7 +41,9 @@ for (let run = 0; run < 400; run += 1) {
     if (!item.options || item.options.length !== 2 || item.options[0] === item.options[1]) fail("options " + key);
     if (!item.options.includes(item.total)) fail("missing answer " + key);
     const wrong = item.options[0] === item.total ? item.options[1] : item.options[0];
-    if (!Number.isFinite(wrong) || wrong === item.total) fail("bad distractor " + key + " " + wrong);
+    if (!Number.isFinite(wrong) || wrong < 1 || Math.abs(wrong - item.total) !== 1) fail("gap " + key + " " + wrong);
+    if (wrong === item.total + 1) gapPlus += 1;
+    if (wrong === item.total - 1) gapMinus += 1;
     if (item.options[item.answer] !== item.total) fail("answer index " + key);
     const seconds = quiz.secondsFor(index);
     if (!(seconds <= 6.2 && seconds >= 3.2)) fail("time " + seconds);
@@ -52,7 +56,7 @@ function checkQuestion(item, key) {
   if (!item.options || item.options.length !== 2 || item.options[0] === item.options[1]) fail("options " + key);
   if (!item.options.includes(item.total)) fail("missing answer " + key);
   const wrong = item.options[0] === item.total ? item.options[1] : item.options[0];
-  if (!Number.isFinite(wrong) || wrong === item.total) fail("bad distractor " + key + " " + wrong);
+  if (!Number.isFinite(wrong) || wrong < 1 || Math.abs(wrong - item.total) !== 1) fail("gap " + key + " " + wrong);
   if (item.options[item.answer] !== item.total) fail("answer index " + key);
 }
 
@@ -114,32 +118,35 @@ function checkBuilt(item, key) {
 
 for (let dan = 2; dan <= 9; dan += 1) {
   const learn = quiz.createLearn(dan);
+  if (learn.snapshot().trail.length !== 0) fail("trail early " + dan);
   const seen = [];
   let guard = 0;
   while (!learn.snapshot().finished) {
+    const before = learn.snapshot().trail.join(" ");
     const question = learn.question(randomFrom(dan * 20 + guard + 1));
     if (!question) {
       fail("learn ended early " + dan);
       break;
     }
-    const phase = seen.filter((item) => item.endsWith(":read")).length < 9 ? "read" : "blank";
-    const factor = (seen.filter((item) => item.endsWith(":" + phase)).length % 9) + 1;
+    const factor = seen.length + 1;
     if (question.a !== dan || question.b !== factor || question.total !== dan * factor) {
-      fail("learn runner " + dan + " expected " + factor + " got " + question.b);
+      fail("learn order " + dan + " expected " + factor + " got " + question.b);
     }
-    if (question.phase !== phase || question.reveal !== (phase === "read")) fail("learn phase " + dan + " " + question.phase);
-    if (phase === "read" && !question.hint) fail("read hint " + dan);
+    if (question.reveal || question.hint) fail("learn shows answer " + dan);
+    if (before.includes(dan + "×" + question.b + "=")) fail("trail leaked " + dan + "×" + question.b);
     checkBuilt(question, dan + "x" + factor);
     learn.judge(true);
-    seen.push(dan + "x" + factor + ":" + phase);
+    seen.push(dan + "x" + factor);
     guard += 1;
-    if (guard > 20) {
+    if (guard > 9) {
       fail("learn loop " + dan);
       break;
     }
   }
   const state = learn.snapshot();
-  if (!state.finished || state.eliminated || state.trail.length !== 9) fail("learn done " + dan + " " + JSON.stringify(state));
+  if (!state.finished || state.eliminated || state.order.length !== 9 || state.trail.length !== 9) {
+    fail("learn done " + dan + " " + state.order.length);
+  }
   state.trail.forEach((line, index) => {
     if (line !== dan + "×" + (index + 1) + "=" + (dan * (index + 1))) fail("trail " + line);
   });
@@ -148,13 +155,15 @@ for (let dan = 2; dan <= 9; dan += 1) {
   const retry = quiz.createLearn(dan);
   const first = retry.question(randomFrom(dan + 99));
   const missed = retry.judge(false);
-  if (missed.finished || missed.eliminated || missed.order.length !== 0) fail("learn miss advanced " + dan);
+  if (missed.finished || missed.eliminated || missed.order.length !== 0 || missed.trail.length !== 0) fail("learn miss advanced " + dan);
   const again = retry.question(randomFrom(dan + 199));
-  if (again.a !== first.a || again.b !== first.b || again.phase !== "read" || !again.hint) fail("learn retry " + dan);
+  if (again.a !== first.a || again.b !== first.b || again.reveal || again.hint) fail("learn retry " + dan);
   checkBuilt(again, "retry " + dan);
   retry.judge(true);
-  if (retry.snapshot().order[0] !== dan + "x1:read") fail("learn resume " + retry.snapshot().order[0]);
+  if (retry.snapshot().order[0] !== dan + "x1") fail("learn resume " + retry.snapshot().order[0]);
+  if (retry.snapshot().trail.length !== 1) fail("trail after one " + dan);
 }
+if (gapPlus === 0 || gapMinus === 0) fail("gap sides +" + gapPlus + " -" + gapMinus);
 
 const clearFast = { cleared: true, time: 40, correct: 30, at: 2 };
 const clearSlow = { cleared: true, time: 50, correct: 30, at: 1 };

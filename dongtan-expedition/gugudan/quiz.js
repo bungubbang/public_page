@@ -11,13 +11,10 @@ const GugudanQuiz = (() => {
 
   function distractorFor(a, b, random) {
     const total = a * b;
-    const raw = [a * (b - 1), a * (b + 1), (a - 1) * b, (a + 1) * b];
-    const options = [];
-    for (const value of raw) {
-      if (value > 0 && value !== total && !options.includes(value)) options.push(value);
-    }
-    if (!options.length) return total + 1;
-    return options[Math.floor(random() * options.length)];
+    const choices = [];
+    if (total - 1 >= 1) choices.push(total - 1);
+    choices.push(total + 1);
+    return choices[Math.floor(random() * choices.length)];
   }
 
   const CLEAR_CORRECT = 30;
@@ -94,7 +91,6 @@ const GugudanQuiz = (() => {
 
   function createLearn(dan) {
     const steps = learnSteps(dan);
-    let round = 0;
     let index = 0;
     let missed = false;
     let finished = false;
@@ -105,8 +101,6 @@ const GugudanQuiz = (() => {
       return {
         dan,
         index,
-        phase: finished ? "done" : round === 0 ? "read" : "blank",
-        hint: !finished && (round === 0 || missed),
         finished,
         eliminated: false,
         trail: trail.map((step) => step.a + "×" + step.b + "=" + step.total),
@@ -117,9 +111,7 @@ const GugudanQuiz = (() => {
     function question(random) {
       if (finished) return null;
       const step = steps[index];
-      const built = asQuestion(step, random);
-      const state = snapshot();
-      return { ...built, phase: state.phase, reveal: state.phase === "read", hint: state.hint, retry: missed };
+      return { ...asQuestion(step, random), reveal: false, hint: false, retry: missed };
     }
 
     function judge(correct) {
@@ -129,15 +121,11 @@ const GugudanQuiz = (() => {
         return snapshot();
       }
       const step = steps[index];
-      order.push(step.a + "x" + step.b + ":" + (round === 0 ? "read" : "blank"));
+      order.push(step.a + "x" + step.b);
       if (!trail.some((item) => item.a === step.a && item.b === step.b)) trail.push(step);
       missed = false;
       index += 1;
-      if (index >= steps.length) {
-        index = 0;
-        round += 1;
-        if (round >= 2) finished = true;
-      }
+      if (index >= steps.length) finished = true;
       return snapshot();
     }
 

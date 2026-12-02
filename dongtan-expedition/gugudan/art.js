@@ -625,7 +625,7 @@ const GugudanArt = (() => {
     if (gate) {
       const depth = wallDepth(gate, elapsed);
       const lane = GugudanMotion.laneAt(run, elapsed);
-      for (const side of [0, 1]) fallingWall(ctx, depth, side, gate.options[side], lane === side || (gate.hint && gate.answer === side), elapsed - gate.startsAt, volley.hits[side]);
+      for (const side of [0, 1]) fallingWall(ctx, depth, side, gate.options[side], lane === side, elapsed - gate.startsAt, volley.hits[side]);
     }
     const strike = recent?.kind === "right" ? Math.min(1, timeSince / BREAK_MS) : 0;
     const pass = Math.sin(Math.PI * strike);
