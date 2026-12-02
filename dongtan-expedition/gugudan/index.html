@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#182821">
+  <title>구구단 · 동탄 원정대</title>
+  <link rel="stylesheet" href="gugudan.css">
+  <script src="quiz.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <a class="home" href="../index.html" aria-label="게임 선택">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-5.2v-6.2H10.2V21H5a1 1 0 0 1-1-1z"/></svg>
+      </a>
+      <h1>구구단</h1>
+      <button type="button" id="sound-toggle" class="sound" aria-pressed="true" aria-label="효과음 켜짐">
+        <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm9.2 3a3.2 3.2 0 0 0-1.7-2.8v5.6A3.2 3.2 0 0 0 13.2 12z"/></svg>
+        <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9h3.5L12 5v14l-4.5-4H4V9zm12 3-2.2 2.2 1.4 1.4L17.4 12l2.2-2.2-1.4-1.4z"/></svg>
+      </button>
+    </header>
+
+    <section id="screen-mode" class="screen">
+      <p class="lead">외우고, 이어서 도전해요.</p>
+      <div class="faces" aria-hidden="true">
+        <img src="../assets/portrait-damin.png" alt="">
+        <img src="../assets/portrait-somin.png" alt="">
+        <img src="../assets/portrait-yunjae.png" alt="">
+      </div>
+      <button type="button" class="choice" data-mode="learn"><strong>학습모드</strong><small>한 단씩 따라 읽고 빈칸 맞추기</small></button>
+      <button type="button" class="choice" data-mode="challenge"><strong>도전모드</strong><small>2단~9단 30문제</small></button>
+      <p class="note">기록은 이 기기에만 저장돼요.</p>
+    </section>
+
+    <section id="screen-dan" class="screen" hidden>
+      <h2>단 고르기</h2>
+      <p class="lead">한 단만 골라 외워요.</p>
+      <div class="dan-grid" id="dan-grid"></div>
+      <button type="button" class="secondary" data-back="mode">모드 선택</button>
+    </section>
+
+    <section id="screen-read" class="screen" hidden>
+      <h2 id="read-title">2단</h2>
+      <p class="lead">탭하면 다음 식이 나와요.</p>
+      <ol class="sheet" id="read-sheet"></ol>
+      <button type="button" class="primary" id="read-next">다음 식</button>
+      <button type="button" class="secondary" data-back="dan">단 바꾸기</button>
+    </section>
+
+    <section id="screen-blank" class="screen" hidden>
+      <h2 id="blank-title">빈칸</h2>
+      <p class="equation" id="blank-equation">2 × 1 = ?</p>
+      <p class="hint" id="blank-hint" hidden></p>
+      <div class="answers">
+        <button type="button" class="answer" data-choice="0"></button>
+        <button type="button" class="answer" data-choice="1"></button>
+      </div>
+      <ol class="sheet compact" id="blank-sheet"></ol>
+    </section>
+
+    <section id="screen-done" class="screen" hidden>
+      <h2 id="done-title">2단 완료</h2>
+      <p class="lead">이 단의 순서를 모두 맞혔어요.</p>
+      <button type="button" class="primary" data-back="dan">다른 단</button>
+      <button type="button" class="secondary" data-back="mode">모드 선택</button>
+    </section>
+
+    <section id="screen-play" class="screen play" hidden>
+      <div class="party" id="party" aria-label="원정대"></div>
+      <p class="meter"><span id="progress">1 / 30</span><span id="clock">0.0초</span></p>
+      <p class="equation" id="play-equation">2 × 3 = ?</p>
+      <div class="time-track" aria-hidden="true"><div id="time-bar"></div></div>
+      <p class="pop" id="pop" hidden></p>
+      <div class="answers tall">
+        <button type="button" class="answer" id="play-left"></button>
+        <button type="button" class="answer" id="play-right"></button>
+      </div>
+      <button type="button" class="secondary" id="pause">일시정지</button>
+      <div class="pause-layer" id="pause-layer" hidden>
+        <p id="pause-label">일시정지</p>
+        <button type="button" class="primary" id="resume">계속하기</button>
+      </div>
+    </section>
+
+    <section id="screen-result" class="screen" hidden>
+      <p class="mode-label" id="result-label">도전모드</p>
+      <h2 id="result-title">도전 종료</h2>
+      <p class="rank-badge" id="rank-badge" hidden></p>
+      <div class="stats">
+        <p><span>맞힌 문제</span><strong id="result-correct">0</strong></p>
+        <p><span>걸린 시간</span><strong id="result-time">0.0초</strong></p>
+      </div>
+      <form id="name-form" hidden>
+        <label for="runner-name">이름</label>
+        <input id="runner-name" maxlength="8" value="원정대" autocomplete="off">
+        <button type="submit" class="primary">기록하기</button>
+      </form>
+      <ol class="board" id="board"></ol>
+      <p class="note">이 기기에만 저장돼요. 클리어가 위이고, 클리어끼리는 시간이 짧을수록 상위예요.</p>
+      <button type="button" class="primary" id="retry">다시 도전</button>
+      <button type="button" class="secondary" data-back="mode">모드 선택</button>
+    </section>
+  </main>
+</body>
+</html>
