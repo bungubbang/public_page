@@ -134,13 +134,16 @@ const RunnerRules = (() => {
 
   function otherAnswer(a, b, total, stageIndex, random, mode) {
     if (mode.limit === MAX_ANSWER) {
+      const floor = Math.max(a, b) + 1;
       const sameUnits = stageIndex >= 2 && random() < 1 / 3;
       const gap = sameUnits ? 10 : stageIndex < 2 ? 1 : integer(random, 1, stageIndex < 5 ? 4 : 9);
-      const min = sameUnits ? (total < 100 ? 10 : 100) : 1;
-      const max = sameUnits && total < 100 ? 99 : MAX_ANSWER;
-      if (total + gap > max) return total - gap;
-      if (total - gap < min) return total + gap;
-      return random() < .5 ? total - gap : total + gap;
+      const preferred = offsetAnswer(total, gap, floor, MAX_ANSWER, random);
+      if (preferred !== null) return preferred;
+      for (let smaller = gap - 1; smaller >= 1; smaller -= 1) {
+        const fallback = offsetAnswer(total, smaller, floor, MAX_ANSWER, random);
+        if (fallback !== null) return fallback;
+      }
+      return offsetAnswer(total, 1, floor, MAX_ANSWER, random);
     }
     const min = Math.max(a, b) + 1;
     if (stageIndex >= 2 && (total % 10 === 0 || random() < 1 / 3)) {
