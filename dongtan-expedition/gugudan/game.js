@@ -2,43 +2,82 @@
 
 const LEARN_KEY = "dongtan-gugudan-learn";
 const BOARD_KEY = "dongtan-gugudan-board";
-const names = ["다민", "소민", "윤재"];
-const files = ["damin", "somin", "yunjae"];
-const screens = [...document.querySelectorAll(".screen")];
-const soundButton = document.querySelector("#sound-toggle");
+const SOUND_KEY = "dongtan-gugudan-sound";
+const LEARN_SECONDS = 7.5;
+const LANE_COMMIT_MS = 1000;
+const COMBO_MARKS = [2, 3, 5, 7, 10];
+const RESULT_DELAY = 900;
+const VERDICT_LIFE = 620;
+const names = { j: "다민", s: "소민", y: "윤재" };
+const skills = { j: "별빛 화살", s: "초록빛 마법탄", y: "검파동" };
+const files = { j: "damin", s: "somin", y: "yunjae" };
+
+const course = document.querySelector("#course");
+const track = document.querySelector("#track");
+const questionPanel = document.querySelector("#question-panel");
+const question = document.querySelector("#question");
+const timeBar = document.querySelector("#time-remaining");
+const verdict = document.querySelector("#verdict");
+const verdictPop = document.querySelector("#verdict-pop");
+const verdictDetail = document.querySelector("#verdict-detail");
+const comboReadout = document.querySelector("#combo");
+const tierFlash = document.querySelector("#tier-flash");
+const comboMeter = document.querySelector("#combo-meter");
+const comboMeterLabel = document.querySelector("#combo-meter-label");
+const laneButtons = [...document.querySelectorAll(".lane-touch")];
+const pauseLayer = document.querySelector("#pause-layer");
+const pauseButton = document.querySelector("#pause-toggle");
+const modeDialog = document.querySelector("#mode");
+const danDialog = document.querySelector("#dan");
+const doneDialog = document.querySelector("#done");
+const resultDialog = document.querySelector("#result");
+const nameForm = document.querySelector("#name-form");
+const nameInput = document.querySelector("#runner-name");
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+const effects = {
+  begin: [[520, 780, .12, 0, "triangle", .05]],
+  right: [[620, 980, .08, 0, "triangle", .05], [980, 1320, .1, .05, "sine", .04]],
+  wrong: [[240, 150, .16, 0, "sawtooth", .04]],
+  combo: [[880, 1320, .07, 0, "sine", .045]],
+};
+
 let soundOn = true;
 let audio = null;
+let run = null;
+let deck = null;
+let mode = null;
 let learnDan = 2;
-let learnIndex = 0;
-let learnPhase = "read";
-let challenge = null;
-let current = null;
-let questionIndex = 0;
+let attempt = 0;
 let correctCount = 0;
 let wrongCount = 0;
-let alive = [0, 1, 2];
+let combo = 0;
+let brokeCombo = false;
+let elimination = ["j", "s", "y"];
 let startedAt = 0;
-let pausedAt = null;
 let pausedMs = 0;
-let frame = 0;
-let finished = false;
-let resolving = false;
+let hiddenAt = null;
+let pauseState = null;
+let countdownTimer = null;
+let frameId = null;
+let endedOnScreenAt = null;
+let displayedTenths = -1;
+let gateToken = 0;
 let pending = null;
 let saved = false;
+let pointer = null;
 
 function readStore(key, fallback) {
   try {
     const data = JSON.parse(localStorage.getItem(key) || "");
-    return data && typeof data === "object" ? data : fallback;
+    return data ?? fallback;
   } catch {
     return fallback;
   }
 }
 
 function writeStore(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch { /* private mode */ }
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
 }
 
 function cleanName(value) {
@@ -46,43 +85,23 @@ function cleanName(value) {
   return text || "원정대";
 }
 
-function show(id) {
-  screens.forEach((screen) => { screen.hidden = screen.id !== id; });
+function formatTime(elapsed) {
+  return (Math.floor(elapsed / 100) / 10).toFixed(1) + "초";
 }
 
-function beep(kind) {
-  if (!soundOn) return;
-  const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContext) return;
-  audio ??= new AudioContext();
-  if (audio.state === "suspended") audio.resume().catch(() => {});
-  const now = audio.currentTime + .02;
-  const notes = kind === "bad" ? [[220, 140, .18]] : [[520, 780, .1], [780, 1040, .12]];
-  for (const [start, end, length] of notes) {
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.type = kind === "bad" ? "sawtooth" : "triangle";
-    oscillator.frequency.setValueAtTime(start, now);
-    oscillator.frequency.exponentialRampToValueAtTime(end, now + length);
-    gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(.06, now + .02);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + length);
-    oscillator.connect(gain);
-    gain.connect(audio.destination);
-    oscillator.start(now);
-    oscillator.stop(now + length + .02);
+function shuffle(list, random) {
+  const next = list.slice();
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const pick = Math.floor(random() * (i + 1));
+    [next[i], next[pick]] = [next[pick], next[i]];
   }
-}
-
-function paintSound() {
-  soundButton.setAttribute("aria-pressed", String(soundOn));
-  soundButton.setAttribute("aria-label", soundOn ? "효과음 켜짐" : "효과음 꺼짐");
+  return next;
 }
 
 function learned() {
   const data = readStore(LEARN_KEY, {});
   const done = {};
-  for (let dan = 2; dan <= 9; dan += 1) done[dan] = data[dan] === true;
+  for (let dan = 2; dan <= 9; dan += 1) done[dan] = !!(data && data[dan] === true);
   return done;
 }
 
@@ -93,222 +112,278 @@ function paintDans() {
   for (let dan = 2; dan <= 9; dan += 1) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "dan" + (done[dan] ? " is-done" : "");
+    button.className = "dan-button" + (done[dan] ? " is-done" : "");
     button.dataset.dan = String(dan);
     const title = document.createElement("strong");
     title.textContent = dan + "단";
     const note = document.createElement("small");
-    note.textContent = done[dan] ? "완료" : "시작";
+    note.textContent = done[dan] ? "완료" : "달리기";
     button.append(title, note);
     button.addEventListener("click", () => startLearn(dan));
     grid.append(button);
   }
 }
 
-function formatLine(step) {
-  return step.a + " × " + step.b + " = " + step.total;
-}
-
-function startLearn(dan) {
-  learnDan = dan;
-  learnIndex = 0;
-  learnPhase = "read";
-  document.querySelector("#read-title").textContent = dan + "단 따라 읽기";
-  document.querySelector("#read-sheet").replaceChildren();
-  document.querySelector("#read-next").textContent = "첫 식 보기";
-  show("screen-read");
-}
-
-function revealRead() {
-  const steps = GugudanQuiz.learnSteps(learnDan);
-  if (learnIndex >= steps.length) {
-    startBlank();
-    return;
+function paintMembers() {
+  const party = document.querySelector("#party");
+  const alive = run?.alive ?? ["j", "s", "y"];
+  if (!party.childElementCount) {
+    ["j", "s", "y"].forEach((id) => {
+      const item = document.createElement("span");
+      item.className = "member";
+      item.dataset.hero = id;
+      const image = document.createElement("img");
+      image.src = "../assets/portrait-" + files[id] + ".png";
+      image.alt = "";
+      item.append(image);
+      party.append(item);
+    });
   }
-  const item = document.createElement("li");
-  item.textContent = formatLine(steps[learnIndex]);
-  document.querySelector("#read-sheet").append(item);
-  learnIndex += 1;
-  document.querySelector("#read-next").textContent = learnIndex >= steps.length ? "빈칸 맞추기" : "다음 식";
-  beep("ok");
-}
-
-function startBlank() {
-  learnIndex = 0;
-  learnPhase = "blank";
-  document.querySelector("#blank-title").textContent = learnDan + "단 빈칸";
-  document.querySelector("#blank-sheet").replaceChildren();
-  document.querySelector("#blank-hint").hidden = true;
-  show("screen-blank");
-  paintBlank();
-}
-
-function paintBlank() {
-  const step = GugudanQuiz.learnSteps(learnDan)[learnIndex];
-  const wrong = GugudanQuiz.distractorFor(step.a, step.b, Math.random);
-  const answer = Math.random() < .5 ? 0 : 1;
-  const options = answer === 0 ? [step.total, wrong] : [wrong, step.total];
-  document.querySelector("#blank-equation").textContent = step.a + " × " + step.b + " = ?";
-  document.querySelector("#blank-equation").dataset.answer = String(answer);
-  document.querySelectorAll("#screen-blank .answer").forEach((button, index) => {
-    button.textContent = String(options[index]);
+  [...party.children].forEach((item) => {
+    const id = item.dataset.hero;
+    const active = alive.includes(id);
+    item.dataset.alive = String(active);
+    item.setAttribute("aria-label", names[id] + (active ? " 생존" : " 탈락"));
   });
 }
 
-function chooseBlank(index) {
-  const expected = Number(document.querySelector("#blank-equation").dataset.answer);
-  const step = GugudanQuiz.learnSteps(learnDan)[learnIndex];
-  const hint = document.querySelector("#blank-hint");
-  if (index !== expected) {
-    hint.hidden = false;
-    hint.textContent = formatLine(step) + " 를 다시 골라요.";
-    beep("bad");
-    return;
+function paintTrail() {
+  const trail = document.querySelector("#trail");
+  const lines = mode === "learn" && deck ? deck.snapshot().trail : [];
+  trail.hidden = lines.length === 0;
+  trail.textContent = lines.join("  ");
+}
+
+function comboTier(n) {
+  let tier = 0;
+  for (const mark of COMBO_MARKS) if (n >= mark) tier += 1;
+  return tier;
+}
+
+function paintCombo() {
+  const tier = comboTier(combo);
+  comboMeter.hidden = combo < 2;
+  if (combo >= 2) {
+    comboMeter.dataset.tier = String(tier);
+    comboMeterLabel.textContent = "x" + combo;
   }
-  hint.hidden = true;
-  const item = document.createElement("li");
-  item.textContent = formatLine(step);
-  document.querySelector("#blank-sheet").append(item);
-  beep("ok");
-  learnIndex += 1;
-  if (learnIndex >= 9) {
+  GugudanArt.setCombo(combo);
+  placeQuestion();
+}
+
+function placeQuestion() {
+  const hud = document.querySelector(".hud");
+  const top = Math.max(8, Math.round(window.innerHeight * 0.27 - hud.offsetHeight));
+  course.style.setProperty("--question-top", top + "px");
+}
+
+function measureTrack() {
+  placeQuestion();
+  const { width, height } = course.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  track.width = Math.max(1, Math.round(width * dpr));
+  track.height = Math.max(1, Math.round(height * dpr));
+  GugudanArt.paint(track, run, run?.endedAt ?? (run ? elapsedAt(performance.now()) : 0), course.dataset.theme);
+}
+
+function elapsedAt(now) {
+  return Math.max(0, (hiddenAt ?? now) - startedAt - pausedMs);
+}
+
+function unlockAudio() {
+  if (!soundOn) return;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  audio ??= new AudioContext();
+  if (audio.state === "suspended") audio.resume().catch(() => {});
+}
+
+function playSound(effect) {
+  if (!soundOn || !audio) return;
+  const notes = effects[effect];
+  if (!notes) return;
+  const origin = audio.currentTime + .015;
+  for (const [start, end, length, offset, type, loudness] of notes) {
+    const at = origin + offset;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(start, at);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, end), at + length);
+    gain.gain.setValueAtTime(.0001, at);
+    gain.gain.exponentialRampToValueAtTime(loudness, at + .02);
+    gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start(at);
+    oscillator.stop(at + length + .02);
+  }
+}
+
+function paintSound() {
+  const button = document.querySelector("#sound-toggle");
+  button.setAttribute("aria-pressed", String(soundOn));
+  button.setAttribute("aria-label", soundOn ? "효과음 켜짐" : "효과음 꺼짐");
+}
+
+function show(dialog) {
+  [modeDialog, danDialog, doneDialog, resultDialog].forEach((item) => {
+    if (item !== dialog && item.open) item.close();
+  });
+  if (dialog && !dialog.open) dialog.showModal();
+}
+
+function setRunControls(active) {
+  pauseButton.disabled = !active;
+  if (!active) pauseButton.setAttribute("aria-pressed", "false");
+}
+
+function paintGate() {
+  const gate = run.gate;
+  if (!gate) return;
+  const count = document.querySelector("#stage-count");
+  if (mode === "learn") {
+    const state = deck.snapshot();
+    count.textContent = (state.phase === "read" ? "따라 읽기 " : "빈칸 ") + (state.index + 1) + " / 9";
+    question.textContent = gate.reveal ? gate.a + " × " + gate.b + " = " + gate.total : gate.a + " × " + gate.b + " = ?";
+    course.dataset.theme = state.phase === "read" ? "forest" : "river";
+  } else {
+    count.textContent = correctCount + " / 30";
+    question.textContent = gate.a + " × " + gate.b + " = ?";
+    course.dataset.theme = "shrine";
+  }
+  document.querySelector("#gate-options").textContent = "왼쪽 문 " + gate.options[0] + ", 오른쪽 문 " + gate.options[1];
+  laneButtons[0].setAttribute("aria-label", "왼쪽 문 " + gate.options[0]);
+  laneButtons[1].setAttribute("aria-label", "오른쪽 문 " + gate.options[1]);
+  paintTrail();
+}
+
+function paintLanes(elapsed) {
+  const ready = GugudanMotion.canConfirm(run, elapsed) && pauseState === null;
+  const active = run?.gate ? GugudanMotion.laneAt(run, elapsed) : -1;
+  laneButtons.forEach((button, lane) => {
+    button.disabled = !run || !!run.outcome || !ready;
+    const pressed = String(active === lane);
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+  });
+}
+
+function paintTime(elapsed) {
+  const tenths = Math.floor(elapsed / 100);
+  if (displayedTenths !== tenths) {
+    displayedTenths = tenths;
+    document.querySelector("#clock").textContent = formatTime(elapsed);
+  }
+  if (!run?.gate || run.outcome) return;
+  const remaining = 1 - GugudanMotion.progress(run.gate, elapsed);
+  timeBar.style.transform = "scaleX(" + remaining + ")";
+  timeBar.style.setProperty("--remain", String(remaining));
+  const msLeft = run.gate.endsAt - elapsed;
+  timeBar.parentElement.classList.toggle("is-critical", msLeft <= 1000 && msLeft > 0);
+}
+
+function showEvent(correct, detail) {
+  const tier = comboTier(combo);
+  verdictPop.textContent = correct ? "정답!" : "앗!";
+  verdict.dataset.kind = correct ? "right" : "wrong";
+  verdict.dataset.tier = String(correct ? tier : 0);
+  verdict.dataset.break = String(!correct && brokeCombo);
+  tierFlash.hidden = !(correct && COMBO_MARKS.includes(combo));
+  comboReadout.hidden = correct ? combo < 2 : !brokeCombo;
+  comboReadout.textContent = correct ? "x" + combo + " 연속" : "콤보 끊김";
+  verdictDetail.textContent = detail;
+  verdict.hidden = false;
+  verdict.classList.remove("is-shown");
+  void verdict.offsetWidth;
+  verdict.classList.add("is-shown");
+  paintCombo();
+  playSound(correct ? "right" : "wrong");
+  if (correct && tier > 0) playSound("combo");
+  if (!correct && !reduceMotion.matches) {
+    course.classList.remove("is-shaking");
+    void course.offsetWidth;
+    course.classList.add("is-shaking");
+  }
+}
+
+function armGate(at) {
+  const source = mode === "learn" ? deck.question(Math.random) : deck.next();
+  if (!source) return false;
+  attempt += 1;
+  gateToken += 1;
+  const seconds = mode === "learn" ? LEARN_SECONDS : GugudanQuiz.secondsFor(deck.snapshot().asked - 1);
+  run.gate = {
+    ...source,
+    number: attempt,
+    startsAt: at,
+    endsAt: at + Math.round(seconds * 1000),
+    token: gateToken,
+  };
+  paintGate();
+  return true;
+}
+
+function finish(outcome, at, now) {
+  run.outcome = outcome;
+  run.endedAt = at;
+  endedOnScreenAt = now;
+  laneButtons.forEach((button) => { button.disabled = true; });
+}
+
+function resolve(correct, at, now) {
+  if (!run || run.outcome || !run.gate || run.gate.token !== gateToken) return;
+  const gate = run.gate;
+  const lane = GugudanMotion.laneAt(run, at);
+  gateToken += 1;
+  const state = deck.judge(correct);
+  if (correct) {
+    correctCount = mode === "learn" ? deck.snapshot().order.length : state.correct;
+    combo += 1;
+    brokeCombo = false;
+  } else {
+    brokeCombo = combo >= 2;
+    combo = 0;
+    if (mode === "challenge") {
+      wrongCount = state.wrong;
+      const fallen = elimination.pop();
+      if (fallen) run.alive = run.alive.filter((id) => id !== fallen);
+      run.last = { kind: "wrong", at, lane, value: gate.options[lane], caster: null, fallen, total: gate.total, approach: GugudanMotion.progress(gate, at) };
+    } else {
+      run.last = { kind: "wrong", at, lane, value: gate.options[lane], caster: null, fallen: null, total: gate.total, approach: GugudanMotion.progress(gate, at) };
+    }
+  }
+  if (correct) {
+    const caster = run.alive[Math.floor(Math.random() * run.alive.length)] || "j";
+    run.last = { kind: "right", at, lane, value: gate.total, caster, fallen: null, total: gate.total, approach: GugudanMotion.progress(gate, at) };
+    if (mode === "challenge") correctCount = state.correct;
+  }
+  GugudanArt.setCombo(combo);
+  paintMembers();
+  const detail = eventDetail(correct, state);
+  showEvent(correct, detail);
+  if (mode === "learn" && state.finished) {
     const done = learned();
     done[learnDan] = true;
     writeStore(LEARN_KEY, done);
-    document.querySelector("#done-title").textContent = learnDan + "단 완료";
-    show("screen-done");
+    document.querySelector("#stage-count").textContent = "9 / 9";
+    finish("clear", at, now);
     return;
   }
-  paintBlank();
-}
-
-function paintParty() {
-  const party = document.querySelector("#party");
-  party.replaceChildren();
-  files.forEach((file, index) => {
-    const image = document.createElement("img");
-    image.src = "../assets/portrait-" + file + ".png";
-    image.alt = names[index];
-    if (!alive.includes(index)) image.className = "is-out";
-    party.append(image);
-  });
-}
-
-function startChallenge() {
-  challenge = GugudanQuiz.createRun(Math.random);
-  current = challenge.next();
-  resolving = false;
-  questionIndex = 0;
-  correctCount = 0;
-  wrongCount = 0;
-  alive = [0, 1, 2];
-  finished = false;
-  saved = false;
-  pending = null;
-  pausedMs = 0;
-  pausedAt = null;
-  startedAt = performance.now();
-  document.querySelector("#pause-layer").hidden = true;
-  paintParty();
-  show("screen-play");
-  paintChallenge();
-  questionStart = elapsedNow();
-  frame = requestAnimationFrame(tick);
-}
-
-function paintChallenge() {
-  document.querySelector("#progress").textContent = correctCount + " / 30";
-  document.querySelector("#play-equation").textContent = current.a + " × " + current.b + " = ?";
-  document.querySelector("#play-left").textContent = String(current.options[0]);
-  document.querySelector("#play-right").textContent = String(current.options[1]);
-  document.querySelector("#pop").hidden = true;
-}
-
-function elapsedNow() {
-  const end = pausedAt ?? performance.now();
-  return Math.max(0, end - startedAt - pausedMs);
-}
-
-function tick(now) {
-  frame = 0;
-  if (finished || pausedAt !== null || document.querySelector("#screen-play").hidden) return;
-  const limit = GugudanQuiz.secondsFor(questionIndex) * 1000;
-  const spent = elapsedNow() - questionStart;
-  const remain = Math.max(0, 1 - spent / limit);
-  document.querySelector("#time-bar").style.transform = "scaleX(" + remain + ")";
-  document.querySelector("#clock").textContent = (Math.floor(elapsedNow() / 100) / 10).toFixed(1) + "초";
-  if (spent >= limit) resolveChallenge(false);
-  else frame = requestAnimationFrame(tick);
-}
-
-let questionStart = 0;
-
-function armQuestion() {
-  questionStart = elapsedNow();
-  paintChallenge();
-  frame = requestAnimationFrame(tick);
-}
-
-function resolveChallenge(correct) {
-  if (finished || pausedAt !== null || resolving) return;
-  resolving = true;
-  if (frame) cancelAnimationFrame(frame);
-  const pop = document.querySelector("#pop");
-  pop.hidden = false;
-  pop.textContent = correct ? "정답!" : "앗!";
-  beep(correct ? "ok" : "bad");
-  const state = challenge.judge(correct);
-  correctCount = state.correct;
-  wrongCount = state.wrong;
-  document.querySelector("#progress").textContent = correctCount + " / 30";
-  if (correct) pop.textContent = "정답!";
-  else {
-    alive.pop();
-    paintParty();
-    pop.textContent = state.finished ? "앗!" : "앗! +1 문제";
-  }
-  if (!state.finished) {
-    questionIndex += 1;
-    current = challenge.next();
-    setTimeout(() => {
-      resolving = false;
-      if (!finished) armQuestion();
-    }, 450);
+  if (mode === "challenge" && state.finished) {
+    document.querySelector("#stage-count").textContent = correctCount + " / 30";
+    finish(state.cleared ? "clear" : "out", at, now);
     return;
   }
-  finishChallenge(state.cleared);
+  armGate(at);
+  paintLanes(at);
 }
 
-function finishChallenge(cleared) {
-  finished = true;
-  const time = elapsedNow();
-  const entry = { cleared, time, correct: correctCount, at: Date.now(), name: "원정대" };
-  const board = loadBoard();
-  const qualifies = board.length < 10 || GugudanQuiz.compareRanks(entry, board[Math.min(9, board.length - 1)]) < 0;
-  pending = qualifies ? entry : null;
-  saved = !qualifies;
-  document.querySelector("#result-label").textContent = "도전모드";
-  document.querySelector("#result-title").textContent = cleared ? "30문제 클리어!" : "도전 종료";
-  document.querySelector("#result-correct").textContent = correctCount + " / 30";
-  document.querySelector("#result-time").textContent = (Math.floor(time / 100) / 10).toFixed(1) + "초";
-  const extra = document.querySelector("#result-extra");
-  if (wrongCount > 0) {
-    extra.hidden = false;
-    extra.textContent = "오답 " + wrongCount + " · 총 " + (correctCount + wrongCount) + "문제";
-  } else extra.hidden = true;
-  const badge = document.querySelector("#rank-badge");
-  if (qualifies) {
-    const rank = board.concat(entry).sort(GugudanQuiz.compareRanks).indexOf(entry) + 1;
-    badge.hidden = false;
-    badge.textContent = rank === 1 ? "신기록 · 1위" : rank + "위";
-    document.querySelector("#name-form").hidden = false;
-    document.querySelector("#runner-name").value = "원정대";
-  } else {
-    badge.hidden = true;
-    document.querySelector("#name-form").hidden = true;
-  }
-  paintBoard(board);
-  show("screen-result");
+function eventDetail(correct, state) {
+  if (correct && mode === "learn") return run.last.reveal || deck.snapshot().phase === "blank" ? "통과!" : "통과!";
+  if (correct) return names[run.last.caster] + " · " + skills[run.last.caster] + "로 마지막 타격!";
+  if (mode === "learn") return "다시 골라요 · 정답 쪽이 빛나요";
+  const who = run.last.fallen ? names[run.last.fallen] + " 탈락" : "탈락";
+  return state.finished ? "오답 · " + who : "오답 · " + who + " · +1 문제";
 }
 
 function loadBoard() {
@@ -338,81 +413,329 @@ function paintBoard(board) {
     name.textContent = entry.name || "원정대";
     const detail = document.createElement("span");
     detail.className = "rank-detail";
-    detail.textContent = (entry.cleared ? "클리어" : entry.correct + "문제") + " · " + (Math.floor(entry.time / 100) / 10).toFixed(1) + "초";
+    detail.textContent = (entry.cleared ? "클리어" : entry.correct + "문제") + " · " + formatTime(entry.time);
     item.append(number, name, detail);
     list.append(item);
   });
 }
 
+function showDone() {
+  document.querySelector("#done-title").textContent = learnDan + "단 완료";
+  setRunControls(false);
+  show(doneDialog);
+}
+
+function showResult() {
+  const cleared = run.outcome === "clear";
+  const time = run.endedAt;
+  document.querySelector("#result-title").textContent = cleared ? "30문제 클리어!" : "도전 종료";
+  document.querySelector("#result-correct").textContent = correctCount + " / 30";
+  document.querySelector("#result-time").textContent = formatTime(time);
+  const extra = document.querySelector("#result-extra");
+  if (wrongCount > 0) {
+    extra.hidden = false;
+    extra.textContent = "오답 " + wrongCount + " · 총 " + (correctCount + wrongCount) + "문제";
+  } else extra.hidden = true;
+  const entry = { cleared, time, correct: correctCount, at: Date.now(), name: "원정대" };
+  const board = loadBoard();
+  const worst = board[Math.min(9, board.length - 1)];
+  const qualifies = board.length < 10 || GugudanQuiz.compareRanks(entry, worst) < 0;
+  pending = qualifies ? entry : null;
+  saved = !qualifies;
+  const badge = document.querySelector("#rank-badge");
+  if (qualifies) {
+    const rank = board.concat(entry).sort(GugudanQuiz.compareRanks).indexOf(entry) + 1;
+    badge.hidden = false;
+    badge.textContent = rank === 1 ? "신기록 · 1위" : rank + "위";
+    nameForm.hidden = false;
+    nameInput.value = "원정대";
+  } else {
+    badge.hidden = true;
+    nameForm.hidden = true;
+  }
+  paintBoard(board);
+  setRunControls(false);
+  show(resultDialog);
+}
+
 function commitScore() {
   if (!pending || saved) return;
-  pending.name = cleanName(document.querySelector("#runner-name").value);
+  pending.name = cleanName(nameInput.value);
   const board = loadBoard().concat(pending).sort(GugudanQuiz.compareRanks).slice(0, 10);
   writeStore(BOARD_KEY, board);
   saved = true;
-  document.querySelector("#name-form").hidden = true;
+  nameForm.hidden = true;
   paintBoard(board);
 }
 
-document.querySelectorAll("[data-mode]").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (button.dataset.mode === "learn") {
-      paintDans();
-      show("screen-dan");
-    } else startChallenge();
-  });
-});
-document.querySelectorAll("[data-back]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const target = button.dataset.back;
-    if (target === "mode") show("screen-mode");
-    if (target === "dan") {
-      paintDans();
-      show("screen-dan");
+function requestFrame() {
+  if (frameId === null && pauseState === null && hiddenAt === null) frameId = requestAnimationFrame(frame);
+}
+
+function frame(now) {
+  frameId = null;
+  if (!run || hiddenAt !== null || pauseState !== null) return;
+  const elapsed = run.endedAt ?? elapsedAt(now);
+  if (!run.outcome && run.gate && elapsed >= run.gate.endsAt) resolve(false, run.gate.endsAt, now);
+  const animationEnd = endedOnScreenAt === null ? 0 : now - endedOnScreenAt;
+  paintTime(run.endedAt ?? elapsedAt(now));
+  paintLanes(run.endedAt ?? elapsedAt(now));
+  GugudanArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
+  if (run.last && elapsed + animationEnd - run.last.at > VERDICT_LIFE) verdict.hidden = true;
+  if (endedOnScreenAt !== null && animationEnd >= RESULT_DELAY) {
+    if (mode === "learn") showDone();
+    else showResult();
+    return;
+  }
+  requestFrame();
+}
+
+function clearCountdown() {
+  if (countdownTimer !== null) clearTimeout(countdownTimer);
+  countdownTimer = null;
+}
+
+function showPause(kind, count) {
+  pauseLayer.hidden = false;
+  document.querySelector("#pause-heading").hidden = kind === "count";
+  document.querySelector("#pause-note").hidden = kind !== "confirm";
+  const countEl = document.querySelector("#pause-count");
+  countEl.hidden = kind !== "count";
+  if (kind === "count") countEl.textContent = String(count);
+  document.querySelector("#pause-actions").hidden = kind !== "menu";
+  document.querySelector("#home-actions").hidden = kind !== "confirm";
+  pauseButton.setAttribute("aria-pressed", "true");
+  laneButtons.forEach((button) => { button.disabled = true; });
+}
+
+function hidePause() {
+  pauseLayer.hidden = true;
+  pauseButton.setAttribute("aria-pressed", "false");
+}
+
+function pauseRun() {
+  if (!run || resultDialog.open || doneDialog.open) return;
+  clearCountdown();
+  if (hiddenAt === null) {
+    hiddenAt = performance.now();
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    frameId = null;
+  }
+  pauseState = "menu";
+  showPause("menu");
+}
+
+function finishResume() {
+  clearCountdown();
+  const now = performance.now();
+  const hiddenFor = hiddenAt === null ? 0 : now - hiddenAt;
+  pausedMs += hiddenFor;
+  if (endedOnScreenAt !== null) endedOnScreenAt += hiddenFor;
+  hiddenAt = null;
+  pauseState = null;
+  hidePause();
+  if (run && !run.gate) {
+    startedAt = now;
+    pausedMs = 0;
+    armGate(0);
+    questionPanel.hidden = false;
+    paintTime(0);
+  }
+  if (run && !run.outcome) paintLanes(elapsedAt(now));
+  requestFrame();
+}
+
+function startCountdown() {
+  if (!run || pauseState === null) return;
+  clearCountdown();
+  pauseState = "count";
+  let step = 3;
+  const tick = () => {
+    countdownTimer = null;
+    if (document.hidden) {
+      pauseState = "menu";
+      showPause("menu");
+      return;
     }
-  });
-});
-document.querySelector("#read-next").addEventListener("click", revealRead);
-document.querySelectorAll("#screen-blank .answer").forEach((button) => {
-  button.addEventListener("click", () => chooseBlank(Number(button.dataset.choice)));
-});
-document.querySelector("#play-left").addEventListener("click", () => {
-  if (!finished && pausedAt === null && current) resolveChallenge(current.answer === 0);
-});
-document.querySelector("#play-right").addEventListener("click", () => {
-  if (!finished && pausedAt === null && current) resolveChallenge(current.answer === 1);
-});
-document.querySelector("#pause").addEventListener("click", () => {
-  if (finished || pausedAt !== null) return;
-  pausedAt = performance.now();
-  if (frame) cancelAnimationFrame(frame);
-  document.querySelector("#pause-layer").hidden = false;
-});
-document.querySelector("#resume").addEventListener("click", () => {
-  if (pausedAt === null) return;
-  pausedMs += performance.now() - pausedAt;
-  pausedAt = null;
-  document.querySelector("#pause-layer").hidden = true;
-  frame = requestAnimationFrame(tick);
-});
-document.querySelector("#name-form").addEventListener("submit", (event) => {
-  event.preventDefault();
+    if (step <= 0) {
+      finishResume();
+      return;
+    }
+    showPause("count", step);
+    step -= 1;
+    countdownTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+function prepare(nextMode) {
   commitScore();
+  unlockAudio();
+  playSound("begin");
+  mode = nextMode;
+  attempt = 0;
+  correctCount = 0;
+  wrongCount = 0;
+  combo = 0;
+  brokeCombo = false;
+  elimination = shuffle(["j", "s", "y"], Math.random);
+  pending = null;
+  saved = false;
+  endedOnScreenAt = null;
+  displayedTenths = -1;
+  startedAt = performance.now();
+  pausedMs = 0;
+  hiddenAt = null;
+  run = {
+    alive: ["j", "s", "y"],
+    destination: 0,
+    movement: null,
+    gate: null,
+    last: null,
+    outcome: null,
+    endedAt: null,
+    right: 0,
+  };
+  GugudanArt.setCombo(0);
+  paintCombo();
+  paintMembers();
+  paintTrail();
+  questionPanel.hidden = true;
+  verdict.hidden = true;
+  course.classList.remove("is-shaking");
+  document.querySelector("#clock").textContent = formatTime(0);
+  document.querySelector("#stage-count").textContent = nextMode === "learn" ? "따라 읽기 1 / 9" : "0 / 30";
+  setRunControls(true);
+  show(null);
+  clearCountdown();
+  pauseState = "count";
+  hiddenAt = performance.now();
+  showPause("count", 3);
+  measureTrack();
+  startCountdown();
+}
+
+function startLearn(dan) {
+  learnDan = dan;
+  deck = GugudanQuiz.createLearn(dan);
+  prepare("learn");
+}
+
+function startChallenge() {
+  deck = GugudanQuiz.createRun(Math.random);
+  prepare("challenge");
+}
+
+function chooseLane(lane) {
+  if (!run || run.outcome || hiddenAt !== null || pauseState !== null) return;
+  const now = performance.now();
+  const elapsed = elapsedAt(now);
+  if (run.gate && elapsed >= run.gate.endsAt) {
+    resolve(false, run.gate.endsAt, now);
+    return;
+  }
+  if (!GugudanMotion.canConfirm(run, elapsed)) return;
+  if (run.destination !== lane) GugudanMotion.move(run, lane, elapsed - LANE_COMMIT_MS);
+  unlockAudio();
+  resolve(lane === run.gate.answer, elapsed, now);
+}
+
+function leaveHome() {
+  pending = null;
+  saved = true;
+  clearCountdown();
+  if (frameId !== null) cancelAnimationFrame(frameId);
+  location.href = "../index.html";
+}
+
+document.querySelector("#pick-learn").addEventListener("click", () => {
+  paintDans();
+  show(danDialog);
 });
+document.querySelector("#pick-challenge").addEventListener("click", startChallenge);
+document.querySelector("#dan-back").addEventListener("click", () => show(modeDialog));
+document.querySelector("#done-dan").addEventListener("click", () => {
+  paintDans();
+  show(danDialog);
+});
+document.querySelector("#done-mode").addEventListener("click", () => show(modeDialog));
 document.querySelector("#retry").addEventListener("click", () => {
   commitScore();
   startChallenge();
 });
-document.querySelector(".home").addEventListener("click", (event) => {
-  if (!document.querySelector("#screen-play").hidden && !finished) {
-    if (!confirm("홈으로 가면 지금 기록은 사라져요.")) event.preventDefault();
+document.querySelector("#result-mode-back").addEventListener("click", () => {
+  commitScore();
+  show(modeDialog);
+});
+nameForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  commitScore();
+});
+pauseButton.addEventListener("click", pauseRun);
+document.querySelector("#resume-run").addEventListener("click", startCountdown);
+document.querySelector("#pause-home").addEventListener("click", () => {
+  pauseState = "confirm";
+  showPause("confirm");
+});
+document.querySelector("#home-yes").addEventListener("click", leaveHome);
+document.querySelector("#home-no").addEventListener("click", () => {
+  pauseState = "menu";
+  showPause("menu");
+});
+document.querySelector("#home-toggle").addEventListener("click", () => {
+  if (run && !run.outcome && !modeDialog.open && !danDialog.open && !doneDialog.open && !resultDialog.open) {
+    if (hiddenAt === null) pauseRun();
+    pauseState = "confirm";
+    showPause("confirm");
+    return;
+  }
+  if (resultDialog.open) commitScore();
+  leaveHome();
+});
+document.querySelector("#sound-toggle").addEventListener("click", () => {
+  soundOn = !soundOn;
+  writeStore(SOUND_KEY, soundOn);
+  paintSound();
+  if (soundOn) {
+    unlockAudio();
+    playSound("begin");
   }
 });
-soundButton.addEventListener("click", () => {
-  soundOn = !soundOn;
-  paintSound();
-  if (soundOn) beep("ok");
+laneButtons.forEach((button, lane) => button.addEventListener("click", () => chooseLane(lane)));
+document.addEventListener("keydown", (event) => {
+  if (modeDialog.open || danDialog.open || doneDialog.open || resultDialog.open || pauseState !== null || event.repeat) return;
+  if (event.key === "ArrowLeft" || event.key === "1") chooseLane(0);
+  if (event.key === "ArrowRight" || event.key === "2") chooseLane(1);
 });
+course.addEventListener("pointerdown", (event) => {
+  const control = event.target.closest("button");
+  if (!run || run.outcome || pauseState !== null || !event.isPrimary || event.button !== 0 || (control && !control.classList.contains("lane-touch"))) return;
+  pointer = { id: event.pointerId, x: event.clientX };
+  course.setPointerCapture(event.pointerId);
+});
+course.addEventListener("pointerup", (event) => {
+  if (pointer?.id !== event.pointerId) return;
+  const dx = event.clientX - pointer.x;
+  pointer = null;
+  if (Math.abs(dx) >= 22) chooseLane(dx < 0 ? 0 : 1);
+  else {
+    const area = course.getBoundingClientRect();
+    chooseLane(event.clientX < area.left + area.width / 2 ? 0 : 1);
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && run && !run.outcome && !resultDialog.open && !doneDialog.open && pauseState === null) pauseRun();
+});
+[modeDialog, danDialog, doneDialog, resultDialog].forEach((dialog) => {
+  dialog.addEventListener("cancel", (event) => event.preventDefault());
+});
+new ResizeObserver(measureTrack).observe(course);
 
+const storedSound = readStore(SOUND_KEY, true);
+soundOn = storedSound !== false;
 paintSound();
-show("screen-mode");
+paintMembers();
+setRunControls(false);
+const galmuriBold = document.fonts?.load ? document.fonts.load("700 48px Galmuri11").catch(() => {}) : Promise.resolve();
+GugudanArt.ready.then(() => galmuriBold).then(() => { if (!run) measureTrack(); });
+show(modeDialog);

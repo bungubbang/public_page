@@ -92,6 +92,58 @@ const GugudanQuiz = (() => {
     return { next, judge, snapshot };
   }
 
+  function createLearn(dan) {
+    const steps = learnSteps(dan);
+    let round = 0;
+    let index = 0;
+    let missed = false;
+    let finished = false;
+    const trail = [];
+    const order = [];
+
+    function snapshot() {
+      return {
+        dan,
+        index,
+        phase: finished ? "done" : round === 0 ? "read" : "blank",
+        hint: !finished && (round === 0 || missed),
+        finished,
+        eliminated: false,
+        trail: trail.map((step) => step.a + "×" + step.b + "=" + step.total),
+        order: order.slice(),
+      };
+    }
+
+    function question(random) {
+      if (finished) return null;
+      const step = steps[index];
+      const built = asQuestion(step, random);
+      const state = snapshot();
+      return { ...built, phase: state.phase, reveal: state.phase === "read", hint: state.hint, retry: missed };
+    }
+
+    function judge(correct) {
+      if (finished) return snapshot();
+      if (!correct) {
+        missed = true;
+        return snapshot();
+      }
+      const step = steps[index];
+      order.push(step.a + "x" + step.b + ":" + (round === 0 ? "read" : "blank"));
+      if (!trail.some((item) => item.a === step.a && item.b === step.b)) trail.push(step);
+      missed = false;
+      index += 1;
+      if (index >= steps.length) {
+        index = 0;
+        round += 1;
+        if (round >= 2) finished = true;
+      }
+      return snapshot();
+    }
+
+    return { question, judge, snapshot };
+  }
+
   function secondsFor(index) {
     return Math.max(3.2, 6.2 - index * .09);
   }
@@ -107,7 +159,10 @@ const GugudanQuiz = (() => {
     return a.at - b.at;
   }
 
-  return { learnSteps, distractorFor, makeChallenge, createRun, secondsFor, compareRanks, CLEAR_CORRECT, FAIL_WRONG };
+  return {
+    learnSteps, distractorFor, makeChallenge, createRun, createLearn,
+    secondsFor, compareRanks, CLEAR_CORRECT, FAIL_WRONG,
+  };
 })();
 
 if (typeof module !== "undefined") module.exports = GugudanQuiz;

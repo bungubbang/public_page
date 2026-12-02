@@ -107,6 +107,55 @@ for (let seed = 1; seed <= 24; seed += 1) {
   }
 }
 
+function checkBuilt(item, key) {
+  checkQuestion(item, key);
+  if (item.options[item.answer] !== item.total) fail("built answer " + key);
+}
+
+for (let dan = 2; dan <= 9; dan += 1) {
+  const learn = quiz.createLearn(dan);
+  const seen = [];
+  let guard = 0;
+  while (!learn.snapshot().finished) {
+    const question = learn.question(randomFrom(dan * 20 + guard + 1));
+    if (!question) {
+      fail("learn ended early " + dan);
+      break;
+    }
+    const phase = seen.filter((item) => item.endsWith(":read")).length < 9 ? "read" : "blank";
+    const factor = (seen.filter((item) => item.endsWith(":" + phase)).length % 9) + 1;
+    if (question.a !== dan || question.b !== factor || question.total !== dan * factor) {
+      fail("learn runner " + dan + " expected " + factor + " got " + question.b);
+    }
+    if (question.phase !== phase || question.reveal !== (phase === "read")) fail("learn phase " + dan + " " + question.phase);
+    if (phase === "read" && !question.hint) fail("read hint " + dan);
+    checkBuilt(question, dan + "x" + factor);
+    learn.judge(true);
+    seen.push(dan + "x" + factor + ":" + phase);
+    guard += 1;
+    if (guard > 20) {
+      fail("learn loop " + dan);
+      break;
+    }
+  }
+  const state = learn.snapshot();
+  if (!state.finished || state.eliminated || state.trail.length !== 9) fail("learn done " + dan + " " + JSON.stringify(state));
+  state.trail.forEach((line, index) => {
+    if (line !== dan + "×" + (index + 1) + "=" + (dan * (index + 1))) fail("trail " + line);
+  });
+  if (seen.join() !== state.order.join()) fail("learn order log " + dan);
+
+  const retry = quiz.createLearn(dan);
+  const first = retry.question(randomFrom(dan + 99));
+  const missed = retry.judge(false);
+  if (missed.finished || missed.eliminated || missed.order.length !== 0) fail("learn miss advanced " + dan);
+  const again = retry.question(randomFrom(dan + 199));
+  if (again.a !== first.a || again.b !== first.b || again.phase !== "read" || !again.hint) fail("learn retry " + dan);
+  checkBuilt(again, "retry " + dan);
+  retry.judge(true);
+  if (retry.snapshot().order[0] !== dan + "x1:read") fail("learn resume " + retry.snapshot().order[0]);
+}
+
 const clearFast = { cleared: true, time: 40, correct: 30, at: 2 };
 const clearSlow = { cleared: true, time: 50, correct: 30, at: 1 };
 const missMany = { cleared: false, time: 20, correct: 20, at: 3 };
