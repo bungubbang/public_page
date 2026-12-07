@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1c1628">
+  <meta name="description" content="동탄 원정대 게임 선택 미리보기">
+  <title>동탄 원정대</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face {
+      font-family: "Galmuri11";
+      src: url("../fonts/Galmuri11.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Galmuri11";
+      src: url("../fonts/Galmuri11-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root { color-scheme: dark; font-synthesis: none; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #2a2038; color: #fff1d0; }
+    body { overflow: hidden; }
+    #view {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background: #1c1628;
+    }
+    body.no-gl #view { display: none; }
+    body.no-gl {
+      background:
+        linear-gradient(180deg, #16362bcc, #101c17e6 72%),
+        url("../assets/forest.png") center 30% / cover no-repeat;
+    }
+    .menu {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      justify-items: center;
+      align-content: end;
+      gap: 10px;
+      width: min(100%, 420px);
+      height: 100%;
+      height: 100dvh;
+      margin: 0 auto;
+      padding: max(18px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+    h1 {
+      margin: 0;
+      font-family: "Galmuri11", ui-monospace, monospace;
+      font-weight: 700;
+      font-size: clamp(22px, 6.4vw, 34px);
+      letter-spacing: -0.04em;
+      text-align: center;
+      color: #fff6d8;
+      -webkit-text-stroke: 3px #1a120e;
+      paint-order: stroke fill;
+      text-shadow: 0 2px 0 #1a120e;
+    }
+    .lead {
+      margin: 0 0 6px;
+      font-family: "Galmuri11", ui-monospace, monospace;
+      font-size: 13px;
+      color: #ffe7c2;
+      text-shadow: 0 1px 0 #1a120e;
+    }
+    .cards { display: grid; gap: 10px; width: min(100%, 340px); pointer-events: auto; }
+    .card {
+      display: grid;
+      justify-items: center;
+      gap: 2px;
+      min-height: 72px;
+      padding: 12px 14px;
+      border: 2px solid #c6a56a;
+      border-radius: 8px;
+      background: #1b322be6;
+      box-shadow: inset 0 1px #fff4cc55, 0 3px 0 #101c18;
+      color: #fff1d0;
+      text-decoration: none;
+      font-family: "Galmuri11", ui-monospace, monospace;
+    }
+    .card strong { font-size: clamp(20px, 5.6vw, 28px); font-weight: 700; }
+    .card small { color: #e7e4c4; font-size: 13px; }
+    .card:focus-visible { outline: 2px solid #ffedac; outline-offset: 2px; }
+    @media (min-width: 800px) {
+      .menu { width: min(100%, 360px); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="view" aria-hidden="true"></canvas>
+  <main class="menu">
+    <h1>동탄 원정대</h1>
+    <p class="lead">어떤 원정을 떠날까요?</p>
+    <nav class="cards" aria-label="게임 선택">
+      <a class="card" href="../index.html"><strong>덧셈게임</strong><small>두 갈래 덧셈 길</small></a>
+      <a class="card" href="../gugudan/"><strong>구구단</strong><small>외우고 도전하기</small></a>
+      <a class="card" href="../tactics/"><strong>전략RPG</strong><small>세 장의 턴 전투</small></a>
+    </nav>
+  </main>
+  <script type="module">
+    const probe = document.createElement("canvas").getContext("webgl2");
+    if (!probe) {
+      document.body.classList.add("no-gl");
+    } else {
+      probe.getExtension("WEBGL_lose_context")?.loseContext();
+      import("./scene.js").catch((err) => {
+        document.body.classList.add("no-gl");
+        console.error(err);
+      });
+    }
+  </script>
+</body>
+</html>
