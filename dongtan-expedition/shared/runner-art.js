@@ -1,6 +1,9 @@
 "use strict";
 
-const GugudanArt = (() => {
+// 덧셈게임과 구구단이 함께 쓰는 달리기 그림.
+// motion: progress(gate, elapsed), laneAt(run, elapsed), position(run, elapsed)를 가진 객체
+// assetBase: 캐릭터 그림 폴더 경로 (예: "assets/", "../assets/")
+function createRunnerArt({ motion, assetBase }) {
   const VIEW = { width: 420, height: 680 };
   const HERO_DEPTH = .825;
   const WALL_APPROACH = .78;
@@ -37,7 +40,7 @@ const GugudanArt = (() => {
     const image = new Image();
     image.addEventListener("load", () => { actor.image = image; resolve(); });
     image.addEventListener("error", resolve);
-    image.src = "../assets/sprite-" + actor.file + ".png";
+    image.src = assetBase + "sprite-" + actor.file + ".png";
   })));
 
   function poly(ctx, points, fill, stroke, width = 1) {
@@ -359,7 +362,7 @@ const GugudanArt = (() => {
   }
 
   function wallDepth(gate, elapsed) {
-    return approachDepth(GugudanMotion.progress(gate, elapsed));
+    return approachDepth(motion.progress(gate, elapsed));
   }
 
   function approachDepth(progress) {
@@ -383,10 +386,10 @@ const GugudanArt = (() => {
     for (const [i, id] of run.alive.entries()) {
       let firedAt = volley.next.get(id);
       while (firedAt <= elapsed && firedAt < gate.endsAt) {
-        const hitAt = firedAt + 130 + Math.round(175 * (1 - GugudanMotion.progress(gate, firedAt)));
+        const hitAt = firedAt + 130 + Math.round(175 * (1 - motion.progress(gate, firedAt)));
         if (hitAt <= gate.endsAt) {
-          const lane = GugudanMotion.laneAt(run, firedAt);
-          const p = memberPoint(i, run.alive.length, GugudanMotion.position(run, firedAt));
+          const lane = motion.laneAt(run, firedAt);
+          const p = memberPoint(i, run.alive.length, motion.position(run, firedAt));
           const from = { x: p.x + 9, y: p.y - (id === "j" ? 26 : 34) };
           const target = impactPoint(gate, hitAt, id, lane);
           volley.shots.push({ id, lane, firedAt, hitAt, from, target, hit: false });
@@ -575,13 +578,14 @@ const GugudanArt = (() => {
   function fxShock(ctx, recent, timeSince) {
     if (!recent || recent.kind !== "right" || timeSince >= 220) return;
     const origin = point(approachDepth(recent.approach), recent.lane === 0 ? -.49 : .49);
-    const t = timeSince / 220;
+    // 답한 시각이 그림 시각보다 조금 뒤에 기록될 수 있어 음수가 되지 않게 막는다.
+    const t = Math.min(1, Math.max(0, timeSince / 220));
     ctx.save();
     ctx.globalAlpha = (1 - t) * .75;
     ctx.strokeStyle = "#fff6d0";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(origin.x, origin.y - 18, 8 + t * (16 + Math.min(fxCombo, 10) * 2), 0, Math.PI * 2);
+    ctx.arc(origin.x, origin.y - 18, Math.max(0, 8 + t * (16 + Math.min(fxCombo, 10) * 2)), 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -591,7 +595,8 @@ const GugudanArt = (() => {
       const spec = fx[i];
       if (!spec.on) continue;
       const t = (elapsed - spec.born) / spec.life;
-      if (t < 0 || t >= 1) {
+      if (t < 0) continue;
+      if (t >= 1) {
         spec.on = 0;
         continue;
       }
@@ -614,22 +619,22 @@ const GugudanArt = (() => {
     const ctx = canvas.getContext("2d");
     ctx.setTransform(canvas.width / VIEW.width, 0, 0, canvas.height / VIEW.height, 0, 0);
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
-    const progress = run && run.gate ? GugudanMotion.progress(run.gate, elapsed) : 0;
+    const progress = run && run.gate ? motion.progress(run.gate, elapsed) : 0;
     const travel = run && run.gate ? run.gate.number + progress : 0;
     const recent = run?.last;
-    const timeSince = recent ? elapsed - recent.at : 0;
+    const timeSince = recent ? Math.max(0, elapsed - recent.at) : 0;
     const gate = run && !run.outcome ? run.gate : null;
     const jump = gate && recent ? (1 - recent.approach) * Math.max(0, 1 - timeSince / 300) : 0;
     road(ctx, travel - jump, theme);
     const volley = gate ? volleyFrame(canvas, run, elapsed) : null;
     if (gate) {
       const depth = wallDepth(gate, elapsed);
-      const lane = GugudanMotion.laneAt(run, elapsed);
+      const lane = motion.laneAt(run, elapsed);
       for (const side of [0, 1]) fallingWall(ctx, depth, side, gate.options[side], lane === side, elapsed - gate.startsAt, volley.hits[side]);
     }
     const strike = recent?.kind === "right" ? Math.min(1, timeSince / BREAK_MS) : 0;
     const pass = Math.sin(Math.PI * strike);
-    const partyLane = run ? GugudanMotion.position(run, run.endedAt ?? elapsed) : 0;
+    const partyLane = run ? motion.position(run, run.endedAt ?? elapsed) : 0;
     party(ctx, run?.alive ?? Object.keys(actors), partyLane, elapsed, gate, pass);
     if (volley) drawVolley(ctx, volley, elapsed);
     if (recent?.kind === "right") breakWall(ctx, recent, strike);
@@ -648,4 +653,4 @@ const GugudanArt = (() => {
   }
 
   return { VIEW, actors, ready, paint, intro, setCombo };
-})();
+}

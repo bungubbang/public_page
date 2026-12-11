@@ -1,5 +1,7 @@
 "use strict";
 
+const GugudanArt = createRunnerArt({ motion: GugudanMotion, assetBase: "../assets/" });
+
 const LEARN_KEY = "dongtan-gugudan-learn";
 const BOARD_KEY = "dongtan-gugudan-board";
 const SOUND_KEY = "dongtan-gugudan-sound";
@@ -475,19 +477,28 @@ function requestFrame() {
 function frame(now) {
   frameId = null;
   if (!run || hiddenAt !== null || pauseState !== null) return;
-  const elapsed = run.endedAt ?? elapsedAt(now);
-  if (!run.outcome && run.gate && elapsed >= run.gate.endsAt) resolve(false, run.gate.endsAt, now);
-  const animationEnd = endedOnScreenAt === null ? 0 : now - endedOnScreenAt;
-  paintTime(run.endedAt ?? elapsedAt(now));
-  paintLanes(run.endedAt ?? elapsedAt(now));
-  GugudanArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
-  if (run.last && elapsed + animationEnd - run.last.at > VERDICT_LIFE) verdict.hidden = true;
-  if (endedOnScreenAt !== null && animationEnd >= RESULT_DELAY) {
-    if (mode === "learn") showDone();
-    else showResult();
-    return;
+  let finished = false;
+  try {
+    const live = elapsedAt(now);
+    if (!run.outcome && run.gate && live >= run.gate.endsAt) resolve(false, run.gate.endsAt, now);
+    // 답을 누른 시각이 이 프레임 시각보다 늦게 기록될 수 있으니 그림 시각을 맞춘다.
+    const elapsed = run.endedAt ?? (run.last ? Math.max(live, run.last.at) : live);
+    const animationEnd = endedOnScreenAt === null ? 0 : Math.max(0, now - endedOnScreenAt);
+    paintTime(elapsed);
+    paintLanes(elapsed);
+    GugudanArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
+    if (run.last && elapsed + animationEnd - run.last.at > VERDICT_LIFE) verdict.hidden = true;
+    if (endedOnScreenAt !== null && animationEnd >= RESULT_DELAY) {
+      finished = true;
+      if (mode === "learn") showDone();
+      else showResult();
+    }
+  } catch (error) {
+    // 그림 한 장이 실패해도 게임이 멈추지 않게 다음 프레임을 계속 예약한다.
+    console.error(error);
+  } finally {
+    if (!finished) requestFrame();
   }
-  requestFrame();
 }
 
 function clearCountdown() {

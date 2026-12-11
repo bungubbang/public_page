@@ -1,5 +1,7 @@
 "use strict";
 
+const RunnerArt = createRunnerArt({ motion: RunnerRules, assetBase: "assets/" });
+
 const partyPanel = document.querySelector("#party");
 const stageCount = document.querySelector("#stage-count");
 const progressPanel = document.querySelector("#stage-progress");
@@ -513,15 +515,28 @@ function requestFrame() {
 function frame(now) {
   frameId = null;
   if (!run || hiddenAt !== null || pauseState !== null || result.open) return;
-  settle(now);
-  const elapsed = run.endedAt ?? elapsedAt(now);
-  const animationEnd = endedOnScreenAt === null ? 0 : now - endedOnScreenAt;
-  paintTime(elapsed);
-  paintLanes(elapsed);
-  RunnerArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
-  if (run.last && elapsed + animationEnd - run.last.at > verdictLife) verdict.hidden = true;
-  if (endedOnScreenAt !== null && animationEnd >= resultDelay) showResult();
-  else requestFrame();
+  let finished = false;
+  try {
+    settle(now);
+    // 답을 누른 시각(performance.now)이 이 프레임 시각보다 늦게 기록될 수 있으니
+    // 그림 시각이 마지막 답보다 앞서지 않게 맞춘다.
+    const live = elapsedAt(now);
+    const elapsed = run.endedAt ?? (run.last ? Math.max(live, run.last.at) : live);
+    const animationEnd = endedOnScreenAt === null ? 0 : Math.max(0, now - endedOnScreenAt);
+    paintTime(elapsed);
+    paintLanes(elapsed);
+    RunnerArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
+    if (run.last && elapsed + animationEnd - run.last.at > verdictLife) verdict.hidden = true;
+    if (endedOnScreenAt !== null && animationEnd >= resultDelay) {
+      finished = true;
+      showResult();
+    }
+  } catch (error) {
+    // 그림 한 장이 실패해도 게임이 멈추지 않게 다음 프레임을 계속 예약한다.
+    console.error(error);
+  } finally {
+    if (!finished) requestFrame();
+  }
 }
 
 function clearCountdown() {
