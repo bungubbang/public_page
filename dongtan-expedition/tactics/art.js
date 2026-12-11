@@ -171,6 +171,11 @@ const Pixel = (() => {
   const portraitCanvases = new Map();
 
   function loadHeroArt() {
+    // 다음 스테이지 배경을 미리 받아 둔다.
+    for (const name of ["river", "shrine"]) {
+      const image = new Image();
+      image.src = "../assets/" + name + ".webp";
+    }
     for (const [id, art] of Object.entries(heroArt)) {
       const face = new Image();
       face.addEventListener("load", () => {

@@ -43,6 +43,14 @@ function createRunnerArt({ motion, assetBase }) {
     image.src = assetBase + "sprite-" + actor.file + ".png";
   })));
 
+  // 다음 장면 배경을 미리 받아 두어, 장면이 바뀔 때 배경이 늦게 뜨지 않게 한다.
+  ready.then(() => {
+    for (const name of ["river", "shrine"]) {
+      const image = new Image();
+      image.src = assetBase + name + ".webp";
+    }
+  });
+
   function poly(ctx, points, fill, stroke, width = 1) {
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
