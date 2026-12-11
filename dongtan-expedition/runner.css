@@ -14,7 +14,7 @@
 }
 :root {
   color-scheme: dark;
-  font-family: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --ink: #fff1d0;
   --light: #c5d6b4;
   --gold: #f8d089;
@@ -38,7 +38,7 @@ html, body { margin: 0; min-width: 0; background: #0b1414; color: var(--ink); ov
 body { -webkit-tap-highlight-color: transparent; }
 button {
   color: inherit;
-  font-family: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
@@ -49,13 +49,13 @@ button {
 button:disabled { cursor: default; }
 button:focus-visible { outline: 2px solid #ffedac; outline-offset: 2px; }
 p, h1, h2 { margin: 0; }
-h1, h2 { font-family: "AppleMyungjo", "Batang", Georgia, serif; }
+h1, h2 { font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
 .question {
   font-family: "Galmuri11", ui-monospace, monospace;
   font-weight: 700;
   -webkit-font-smoothing: none;
 }
-#clock, .time-result, .combo, .combo-meter { font-family: ui-monospace, monospace; }
+#clock, .time-result, .combo, .combo-meter { font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .runner {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -104,10 +104,13 @@ h1 { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: clam
   align-items: center;
   gap: 4px;
   margin: 0;
+  height: 26px;
   color: #fff6e8;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 800;
 }
+/* 콤보가 없을 때도 자리는 남겨 두어 HUD가 위아래로 밀리지 않게 한다. */
+.combo-meter:not([data-on="true"]) { visibility: hidden; }
 .flame {
   width: 12px;
   height: 16px;
@@ -184,7 +187,7 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: #233b30 url('assets/forest.png') center 33% / cover no-repeat;
+  background: #233b30 url('assets/forest.webp') center 33% / cover no-repeat;
 }
 .scenery::after {
   content: "";
@@ -192,8 +195,8 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
   inset: 0;
   background: linear-gradient(180deg, #101e1e33 0%, transparent 32%, #14241d99 100%);
 }
-[data-theme="river"] .scenery { background-image: url('assets/river.png'); }
-[data-theme="shrine"] .scenery { background-image: url('assets/shrine.png'); }
+[data-theme="river"] .scenery { background-image: url('assets/river.webp'); }
+[data-theme="shrine"] .scenery { background-image: url('assets/shrine.webp'); }
 #track { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 .question-panel {
   position: absolute;
@@ -275,7 +278,7 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
   text-shadow: 0 0 6px #ffd36a, 2px 0 #ff7a59, -2px 0 #7ad7ff, 0 2px #b6ff8a, 0 2px 0 #101d1b;
 }
 .verdict[data-break="true"] .combo { color: #ffd0b0; font-size: 22px; }
-.verdict-detail { max-width: 280px; font-size: 14px; font-weight: 800; line-height: 1.35; word-break: keep-all; color: #f4ffe4; }
+.verdict-detail { max-width: 280px; font-size: 16px; font-weight: 800; line-height: 1.35; word-break: keep-all; color: #f4ffe4; }
 .verdict[data-kind="wrong"] .verdict-pop { color: #ffe1c2; }
 @keyframes screen-shake {
   0%, 100% { transform: translateX(0); }
@@ -327,8 +330,8 @@ h1 span { display: grid; place-items: center; width: 24px; height: 24px; border:
   color: var(--ink);
 }
 .pause-card { display: grid; justify-items: center; gap: 12px; width: min(100%, 300px); text-align: center; }
-#pause-heading { font-family: "AppleMyungjo", "Batang", Georgia, serif; font-size: 32px; color: #fff0c5; }
-.pause-count { font-family: ui-monospace, monospace; font-size: 72px; font-weight: 800; color: #ffe7b0; line-height: 1; }
+#pause-heading { font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-size: 32px; color: #fff0c5; }
+.pause-count { font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-size: 72px; font-weight: 800; color: #ffe7b0; line-height: 1; }
 #pause-note { font-size: 16px; line-height: 1.4; word-break: keep-all; }
 .pause-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .pause-actions button { min-width: 120px; min-height: 48px; }
@@ -346,11 +349,11 @@ dialog {
   box-shadow: 0 18px 60px #081613d9;
 }
 dialog::backdrop { background: #091513d9; }
-#intro { background: linear-gradient(180deg, #16362b36, #101c17ee 76%), url('assets/forest.png') center 36% / cover; }
+#intro { background: linear-gradient(180deg, #16362b36, #101c17ee 76%), url('assets/forest.webp') center 36% / cover; }
 .intro-inner, .result-inner { display: grid; justify-items: center; align-content: center; min-height: inherit; padding: 14px 12px 16px; text-align: center; }
 #intro-party { display: block; width: min(88%, 300px); height: min(22dvh, 160px); margin-bottom: 2px; image-rendering: pixelated; }
 dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5; }
-.intro-inner p { max-width: 320px; margin-top: 8px; color: #e8e4c9; font-size: 14px; line-height: 1.4; word-break: keep-all; }
+.intro-inner p { max-width: 340px; margin-top: 8px; color: #e8e4c9; font-size: 16px; line-height: 1.4; word-break: keep-all; }
 .difficulty-picker {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -372,7 +375,7 @@ dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5
   border-radius: var(--btn-radius);
   background: #1b322bd9;
   box-shadow: var(--btn-shadow);
-  font-family: "AppleMyungjo", "Batang", Georgia, serif;
+  font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   font-size: 32px;
   line-height: 1;
 }
@@ -430,7 +433,7 @@ dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5
   border-radius: var(--btn-radius);
   background: #14241e;
   color: var(--ink);
-  font: 16px/1.2 "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  font: 16px/1.2 "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   text-align: center;
 }
 .rank-list { width: min(100%, 340px); margin: 8px 0 0; padding: 0; list-style: none; text-align: left; }
@@ -450,7 +453,7 @@ dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5
 .rank-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: min(100%, 280px); margin-top: 8px; }
 .rank-tabs button { min-height: 44px; border: 2px solid #6f8270; background: #1b322b; }
 .rank-tabs button[aria-selected="true"] { border-color: #f0ca84; background: #5c4a2e; }
-#picker { background: linear-gradient(180deg, #16362b36, #101c17ee 70%), url('assets/forest.png') center 36% / cover; }
+#picker { background: linear-gradient(180deg, #16362b36, #101c17ee 70%), url('assets/forest.webp') center 36% / cover; }
 .picker-inner { display: grid; justify-items: center; gap: 8px; padding: 22px 14px 18px; text-align: center; }
 .picker-mark { color: var(--gold); font-size: 22px; }
 .picker-lead { color: #e8e4c9; font-size: 15px; }
@@ -468,7 +471,7 @@ dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5
   color: var(--ink);
   text-decoration: none;
 }
-.picker-card strong { font-family: "AppleMyungjo", "Batang", Georgia, serif; font-size: 28px; line-height: 1.1; }
+.picker-card strong { font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-size: 28px; line-height: 1.1; }
 .picker-card small { color: #e1e4ca; font-size: 14px; }
 .picker-faces { display: flex; gap: 6px; }
 .picker-faces img { width: 54px; height: 54px; object-fit: contain; image-rendering: pixelated; }
@@ -488,4 +491,33 @@ dialog h2 { font-size: clamp(28px, 7vw, 36px); line-height: 1.05; color: #fff0c5
   .flame {
     animation: none;
   }
+}
+
+/* 시작과 다시 시작 때 3, 2, 1을 세는 동안 뒤의 길과 원정대가 보이게 한다. */
+.pause-layer[data-mode="count"] { background: #10211c55; }
+.pause-layer[data-mode="count"] .pause-count {
+  -webkit-text-stroke: 5px #101d1b;
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 #101d1b;
+}
+.difficulty-note { min-height: 2.8em; color: #ffe7bf !important; font-size: 16px !important; }
+.rules-card {
+  width: min(100%, 330px);
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #8f7f57;
+  border-radius: 8px;
+  background: #1a2a24cc;
+  text-align: left;
+}
+.rules-card p { margin-top: 0 !important; font-size: 16px !important; color: #fff0c5 !important; }
+.rules-card ul { margin: 6px 0 0; padding-left: 18px; }
+.rules-card li { color: #e8e4c9; font-size: 16px; line-height: 1.45; word-break: keep-all; }
+#name-open { margin-top: 10px; }
+.rank-list li.is-mine { outline: 2px solid #f0ca84; outline-offset: -2px; border-radius: 6px; }
+@media (min-width: 900px) {
+  /* 넓은 컴퓨터 화면에서는 게임 양옆의 빈 곳에도 배경이 이어지게 한다. */
+  body { background: #0b1414 url('assets/forest.webp') center / cover fixed; }
+  body::before { content: ""; position: fixed; inset: 0; background: #0b1414bd; pointer-events: none; }
+  .runner { position: relative; box-shadow: 0 0 70px #000a; }
 }

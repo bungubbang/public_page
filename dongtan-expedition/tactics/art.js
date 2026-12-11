@@ -171,6 +171,11 @@ const Pixel = (() => {
   const portraitCanvases = new Map();
 
   function loadHeroArt() {
+    // 다음 스테이지 배경을 미리 받아 둔다.
+    for (const name of ["river", "shrine"]) {
+      const image = new Image();
+      image.src = "../assets/" + name + ".webp";
+    }
     for (const [id, art] of Object.entries(heroArt)) {
       const face = new Image();
       face.addEventListener("load", () => {
@@ -178,7 +183,7 @@ const Pixel = (() => {
         const canvas = portraitCanvases.get(id);
         if (canvas) portrait(canvas, id);
       });
-      face.src = "assets/portrait-" + art.file + ".png";
+      face.src = "../assets/portrait-" + art.file + ".png";
 
       const body = new Image();
       body.addEventListener("load", () => {
@@ -192,7 +197,7 @@ const Pixel = (() => {
         drawHeroSprite(ctx, art);
         poster.dataset.loaded = "true";
       });
-      body.src = "assets/sprite-" + art.file + ".png";
+      body.src = "../assets/sprite-" + art.file + ".png";
     }
   }
 
@@ -413,20 +418,29 @@ const Pixel = (() => {
       foe(ctx, unit, x, y, time, step, p);
       return;
     }
+    // 체력 막대는 머리 위에 고정하고, 전장 가장자리에서는 안쪽으로 들인다.
     const bar = 24;
-    const dotY = y + 5;
-    rect(ctx, x - bar / 2 - 1, dotY - 1, bar + 2, 4, "#203134");
-    rect(ctx, x - bar / 2, dotY, bar, 2, "#4e6653");
-    rect(ctx, x - bar / 2, dotY, Math.max(1, Math.round(bar * unit.hp / unit.maxHp)), 2, "#a4dbac");
+    const left = edgeSafe(x, bar) - bar / 2;
+    const dotY = Math.max(4, y - HERO_HEIGHT - 5);
+    rect(ctx, left - 1, dotY - 1, bar + 2, 5, "#203134");
+    rect(ctx, left, dotY, bar, 3, "#4e6653");
+    rect(ctx, left, dotY, Math.max(1, Math.round(bar * unit.hp / unit.maxHp)), 3, "#a4dbac");
+  }
+
+  function edgeSafe(x, width) {
+    return Math.max(width / 2 + 3, Math.min(VIEW.width - width / 2 - 3, x));
+  }
+
+  function foeScale(unit) {
+    return unit.kind === "boss" ? 1.65 : unit.kind === "bronze" ? 1.45 : unit.kind === "ember" ? 0.9 : 1;
   }
 
   function enemyHp(ctx, actor, actors) {
     const { unit, position } = actor;
-    const hull = bulky(unit.kind) ? 34 : 28;
-    const y = (position.shadowY ?? position.y) + 5;
-    const behindAnother = actors.some(other => other !== actor && Math.abs(other.position.x - position.x) < 20
-      && y < other.position.y && y + 8 > other.position.y - (other.unit.side === "ally" ? 54 : 22));
-    const x = position.x + (behindAnother ? (position.x < VIEW.width / 2 ? -22 : 22) : 0);
+    // 적 체력도 머리 위에 고정한다. 가장자리에서는 숫자가 잘리지 않게 안쪽으로 들인다.
+    const hull = bulky(unit.kind) ? 36 : 30;
+    const y = Math.max(3, position.y - 26 * foeScale(unit) - 14);
+    const x = edgeSafe(position.x, hull);
     const left = x - hull / 2;
     rect(ctx, left - .5, y - .5, hull + 1, 9.5, "#241e23");
     rect(ctx, left, y, hull, 7.5, "#32282e");
@@ -434,7 +448,7 @@ const Pixel = (() => {
     rect(ctx, left, y + 7.5, Math.round(hull * unit.hp / unit.maxHp), 1, "#ff9d88");
     ctx.save();
     ctx.fillStyle = "#fff2d7";
-    ctx.font = "800 8px ui-monospace, monospace";
+    ctx.font = "bold 8px Galmuri11, ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.fillText(`${unit.hp}/${unit.maxHp}`, x, y + 6.5);
     ctx.restore();
@@ -677,7 +691,7 @@ const Pixel = (() => {
     const occupied = [];
     ctx.save();
     ctx.textAlign = "center";
-    ctx.font = "bold 25px system-ui";
+    ctx.font = "bold 25px Galmuri11, system-ui";
     ctx.lineWidth = 5;
     ctx.strokeStyle = "#22303a";
     for (const fx of effects) {
@@ -685,14 +699,15 @@ const Pixel = (() => {
       const t = (time - fx.start) / fx.duration;
       if (t < 0 || t > 1) continue;
       const p = point(fx.cell);
-      const position = { x: p.x + 3, y: p.y - 53 - t * 18 };
+      // 피해 숫자는 머리 위 체력 막대보다 위에, 전장 가장자리 안쪽에 띄운다.
+      const position = { x: edgeSafe(p.x + 3, 70), y: Math.max(24, p.y - 82 - t * 18) };
       while (occupied.some(other => Math.abs(other.x - position.x) < 30 && Math.abs(other.y - position.y) < 20)) position.y -= 20;
       occupied.push(position);
       ctx.globalAlpha = Math.min(1, (1 - t) * 2.7);
       const healed = fx.label.startsWith("+");
       const label = healed ? `회복 ${fx.label}` : fx.label;
       const leap = fx.kind === "leap";
-      ctx.font = `bold ${healed || leap ? 29 : 24}px system-ui`;
+      ctx.font = `bold ${healed || leap ? 29 : 24}px Galmuri11, system-ui`;
       ctx.strokeText(label, position.x, position.y);
       ctx.fillStyle = healed ? "#c1ffd1" : leap ? "#dcf5ff" : fx.kind === "enemyHit" ? "#ffd7cb" : "#ffe6af";
       ctx.fillText(label, position.x, position.y);

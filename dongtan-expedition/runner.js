@@ -1,5 +1,7 @@
 "use strict";
 
+const RunnerArt = createRunnerArt({ motion: RunnerRules, assetBase: "assets/" });
+
 const partyPanel = document.querySelector("#party");
 const stageCount = document.querySelector("#stage-count");
 const progressPanel = document.querySelector("#stage-progress");
@@ -28,6 +30,7 @@ const homeButton = document.querySelector("#home-toggle");
 const soundToggles = [document.querySelector("#sound-toggle"), document.querySelector("#intro-sound-toggle")];
 const nameForm = document.querySelector("#name-form");
 const nameInput = document.querySelector("#runner-name");
+const nameOpen = document.querySelector("#name-open");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const SETTINGS_KEY = "dongtan-expedition-settings";
 const RECORDS_KEY = "dongtan-expedition-records";
@@ -73,7 +76,7 @@ let savedThisRun = false;
 let board = { low: [], middle: [], high: [] };
 let rankTab = "high";
 const resultDelay = 900;
-const verdictLife = 620;
+const verdictLife = 400;
 
 const effects = {
   select: [[540, 790, .085, 0, "triangle", .055]],
@@ -183,7 +186,7 @@ function badgeText(rank) {
   return rank === 1 ? "신기록 · 1위" : rank + "위";
 }
 
-function fillRankList(list, entries) {
+function fillRankList(list, entries, mine = null) {
   list.replaceChildren();
   if (!entries.length) {
     const empty = document.createElement("li");
@@ -203,6 +206,7 @@ function fillRankList(list, entries) {
     detail.className = "rank-detail";
     detail.textContent = (entry.cleared ? "완주" : entry.stage + "단계")
       + " · " + formatTime(entry.time) + " · 생존 " + entry.survivors;
+    if (entry === mine) item.classList.add("is-mine");
     item.append(number, name, detail);
     list.append(item);
   });
@@ -231,6 +235,7 @@ function loadSettings() {
   }
   if (typeof saved.sound === "boolean") soundOn = saved.sound;
   paintSound();
+  if (document.querySelector("#difficulty-note")) paintDifficultyNote();
 }
 
 function unlockAudio() {
@@ -356,12 +361,13 @@ function comboTier(n) {
 
 function paintComboMeter() {
   const tier = comboTier(combo);
+  // 숨길 때도 자리는 남겨 두어 위쪽 표시가 밀리지 않게 한다.
   if (combo < 2) {
-    comboMeter.hidden = true;
+    comboMeter.dataset.on = "false";
     placeQuestion();
     return;
   }
-  comboMeter.hidden = false;
+  comboMeter.dataset.on = "true";
   comboMeter.dataset.tier = String(tier);
   comboMeterLabel.textContent = "x" + combo;
   placeQuestion();
@@ -389,14 +395,14 @@ function showEvent(event) {
   tierFlash.hidden = !(correct && COMBO_MARKS.includes(combo));
   if (correct) {
     const actor = RunnerArt.actors[event.caster];
-    verdictDetail.textContent = actor.name + " · " + actor.skill + "로 마지막 타격!";
+    verdictDetail.textContent = actor.name + " · " + withRo(actor.skill) + " 마지막 타격!";
     comboReadout.hidden = combo < 2;
     comboReadout.textContent = "x" + combo + " 연속";
     playSound(event.caster);
     if (tier > 0) playSound("combo" + tier);
   } else {
     const actor = RunnerArt.actors[event.fallen];
-    verdictDetail.textContent = "오답 · " + actor.name + " 탈락 · 정답 " + event.total;
+    verdictDetail.textContent = (event.timedOut ? "시간 초과" : "오답") + " · " + actor.name + " 탈락 · 정답 " + event.total;
     comboReadout.hidden = !brokeCombo;
     comboReadout.textContent = "콤보 끊김";
     playSound("wrong");
@@ -433,7 +439,10 @@ function paintResolved(events, now) {
   paintMembers();
   paintGate();
   paintLanes(run.endedAt ?? elapsedAt(now));
-  if (run.outcome) endedOnScreenAt = now;
+  if (run.outcome) {
+    endedOnScreenAt = now;
+    pauseButton.disabled = true;
+  }
 }
 
 function settle(now) {
@@ -444,20 +453,28 @@ function starsFor(runState) {
   const total = RunnerRules.MODES[runState.difficulty].levels.length;
   const stage = runState.last.stage + 1;
   if (runState.outcome === "clear") return 3;
+  if (runState.right === 0) return 0;
   if (stage / total >= .6) return 2;
   return 1;
 }
 
+// 기록은 결과가 나오는 순간 "원정대" 이름으로 바로 순위표에 넣고,
+// "이름 남기기"를 누르면 그 기록의 이름만 바꾼다.
 function commitScore() {
-  if (!pendingEntry || savedThisRun || !run) return;
-  pendingEntry.name = cleanName(nameInput.value);
-  const rank = insertEntry(run.difficulty, pendingEntry);
-  savedThisRun = true;
+  if (!pendingEntry || !run) return;
+  if (!nameForm.hidden) pendingEntry.name = cleanName(nameInput.value);
+  if (!savedThisRun) {
+    insertEntry(run.difficulty, pendingEntry);
+    savedThisRun = true;
+  } else {
+    writeStore(BOARD_KEY, board);
+  }
+  const rank = board[run.difficulty].indexOf(pendingEntry) + 1;
   nameForm.hidden = true;
   const badge = document.querySelector("#rank-badge");
-  badge.hidden = false;
-  badge.textContent = badgeText(rank);
-  fillRankList(document.querySelector("#result-rank"), board[run.difficulty]);
+  badge.hidden = rank < 1;
+  if (rank >= 1) badge.textContent = badgeText(rank);
+  fillRankList(document.querySelector("#result-rank"), board[run.difficulty], pendingEntry);
   document.querySelector("#best-record").textContent = bestText(run.difficulty);
 }
 
@@ -465,7 +482,7 @@ function showResult() {
   const stage = run.last.stage + 1;
   const win = run.outcome === "clear";
   const time = run.endedAt;
-  document.querySelector("#result-title").textContent = win ? "원정 완주!" : "원정 종료";
+  document.querySelector("#result-title").textContent = win ? "원정 완주!" : run.right === 0 ? "다시 도전해 봐요" : "원정 종료";
   document.querySelector("#result-mode").textContent = "난이도 " + RunnerRules.MODES[run.difficulty].label;
   document.querySelector("#stage-result").textContent = stage + "단계";
   document.querySelector("#time-result").textContent = formatTime(time);
@@ -483,27 +500,23 @@ function showResult() {
     at: Date.now(),
   });
   savedThisRun = false;
-  const onBoard = pendingEntry && qualifies(run.difficulty, pendingEntry);
-  const badge = document.querySelector("#rank-badge");
+  // 벽을 하나도 못 부순 판은 순위표에 올리지 않는다.
+  const onBoard = pendingEntry && run.right > 0 && qualifies(run.difficulty, pendingEntry);
+  nameForm.hidden = true;
+  nameOpen.hidden = !onBoard;
   if (onBoard) {
     nameInput.value = "원정대";
-    nameForm.hidden = false;
-    badge.hidden = false;
-    badge.textContent = badgeText(prospectiveRank(run.difficulty, pendingEntry));
+    commitScore();
   } else {
     pendingEntry = null;
-    nameForm.hidden = true;
-    badge.hidden = true;
+    document.querySelector("#rank-badge").hidden = true;
+    fillRankList(document.querySelector("#result-rank"), board[run.difficulty]);
+    document.querySelector("#best-record").textContent = bestText(run.difficulty);
   }
-  fillRankList(document.querySelector("#result-rank"), board[run.difficulty]);
-  const showing = onBoard && prospectiveRank(run.difficulty, pendingEntry) === 1 ? pendingEntry : board[run.difficulty][0];
-  document.querySelector("#best-record").textContent = showing
-    ? "최고 기록 " + (showing.cleared ? "완주" : showing.stage + "단계") + " · " + formatTime(showing.time)
-    : "최고 기록 없음";
   setRunControls(false);
   result.showModal();
-  if (onBoard) nameInput.focus();
-  else document.querySelector("#again").focus();
+  // 이름 입력칸에 바로 포커스를 주면 휴대폰 키보드가 튀어나와 결과를 가린다.
+  document.querySelector("#again").focus();
 }
 
 function requestFrame() {
@@ -513,15 +526,28 @@ function requestFrame() {
 function frame(now) {
   frameId = null;
   if (!run || hiddenAt !== null || pauseState !== null || result.open) return;
-  settle(now);
-  const elapsed = run.endedAt ?? elapsedAt(now);
-  const animationEnd = endedOnScreenAt === null ? 0 : now - endedOnScreenAt;
-  paintTime(elapsed);
-  paintLanes(elapsed);
-  RunnerArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
-  if (run.last && elapsed + animationEnd - run.last.at > verdictLife) verdict.hidden = true;
-  if (endedOnScreenAt !== null && animationEnd >= resultDelay) showResult();
-  else requestFrame();
+  let finished = false;
+  try {
+    settle(now);
+    // 답을 누른 시각(performance.now)이 이 프레임 시각보다 늦게 기록될 수 있으니
+    // 그림 시각이 마지막 답보다 앞서지 않게 맞춘다.
+    const live = elapsedAt(now);
+    const elapsed = run.endedAt ?? (run.last ? Math.max(live, run.last.at) : live);
+    const animationEnd = endedOnScreenAt === null ? 0 : Math.max(0, now - endedOnScreenAt);
+    paintTime(elapsed);
+    paintLanes(elapsed);
+    RunnerArt.paint(track, run, elapsed + animationEnd, course.dataset.theme);
+    if (run.last && elapsed + animationEnd - run.last.at > verdictLife) verdict.hidden = true;
+    if (endedOnScreenAt !== null && animationEnd >= resultDelay) {
+      finished = true;
+      showResult();
+    }
+  } catch (error) {
+    // 그림 한 장이 실패해도 게임이 멈추지 않게 다음 프레임을 계속 예약한다.
+    console.error(error);
+  } finally {
+    if (!finished) requestFrame();
+  }
 }
 
 function clearCountdown() {
@@ -531,6 +557,7 @@ function clearCountdown() {
 
 function showPause(mode, count) {
   pauseLayer.hidden = false;
+  pauseLayer.dataset.mode = mode;
   const counting = mode === "count";
   document.querySelector("#pause-heading").hidden = counting;
   document.querySelector("#pause-note").hidden = mode !== "confirm";
@@ -549,7 +576,7 @@ function hidePause() {
 }
 
 function pauseRun() {
-  if (!run || result.open || intro.open) return;
+  if (!run || run.outcome || result.open || intro.open) return;
   clearCountdown();
   if (hiddenAt === null) {
     hiddenAt = performance.now();
@@ -564,6 +591,8 @@ function pauseRun() {
 }
 
 function askHome() {
+  // 원정이 막 끝나 결과 화면을 기다리는 중이면 일시정지 메뉴를 띄우지 않는다.
+  if (run && run.outcome && !result.open && !intro.open) return;
   if (run && !intro.open && !result.open) {
     pauseRun();
     pauseState = "confirm";
@@ -649,7 +678,14 @@ function begin() {
     paintTime(0);
     paintLanes(0);
     measureTrack();
-    requestFrame();
+    // 3, 2, 1을 센 뒤 달린다. 세는 동안에도 배경과 원정대가 보이게 한 장 그려 둔다.
+    RunnerArt.paint(track, run, 0, course.dataset.theme);
+    RunnerArt.ready.then(() => {
+      if (run === stamp && pauseState === "count") RunnerArt.paint(track, run, 0, course.dataset.theme);
+    });
+    hiddenAt = performance.now();
+    pauseState = "menu";
+    startCountdown();
   });
 }
 
@@ -754,6 +790,12 @@ nameForm.addEventListener("submit", event => {
   event.preventDefault();
   commitScore();
 });
+nameOpen.addEventListener("click", () => {
+  nameOpen.hidden = true;
+  nameForm.hidden = false;
+  nameInput.focus();
+  nameInput.select();
+});
 document.querySelector("#open-ranking").addEventListener("click", () => {
   rankTab = currentDifficulty();
   paintRankTabs();
@@ -775,8 +817,17 @@ soundToggles.forEach(control => control.addEventListener("click", () => {
     playSound("select");
   } else if (audio?.state === "running") audio.suspend().catch(() => {});
 }));
+const DIFFICULTY_NOTES = {
+  low: "작은 수 덧셈부터 천천히, 두 자리 + 한 자리까지 가요.",
+  middle: "한 자리 수에서 두 자리 + 두 자리까지, 조금 빠르게 가요.",
+  high: "합이 198까지 커지고, 가장 빠르게 달려요.",
+};
+function paintDifficultyNote() {
+  document.querySelector("#difficulty-note").textContent = DIFFICULTY_NOTES[currentDifficulty()];
+}
 document.querySelectorAll('[name="difficulty"]').forEach(input => {
   input.addEventListener("change", () => {
+    paintDifficultyNote();
     persistSettings();
     if (!run) stageCount.textContent = "1 / " + RunnerRules.MODES[input.value].levels.length + " 단계";
   });

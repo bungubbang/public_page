@@ -54,7 +54,7 @@ PC에서는 방향키와 Enter로 칸을 고른다. M은 이동, A는 공격, Q�
 
 ## 캐릭터 얼굴 도트
 
-내장 ImageGen에 처음 첨부한 j.png, s.png, y.png를 각각 얼굴과 복장 참고로 넣었다. 결과물은 [다민](assets/portrait-damin.png), [소민](assets/portrait-somin.png), [윤재](assets/portrait-yunjae.png)로 저장했다. 원정대 카드에는 전체 얼굴 도트를 보여주고, 전장에서는 걷거나 뛰는 몸통과 합성한다.
+내장 ImageGen에 처음 첨부한 j.png, s.png, y.png를 각각 얼굴과 복장 참고로 넣었다. 결과물은 [다민](../assets/portrait-damin.png), [소민](../assets/portrait-somin.png), [윤재](../assets/portrait-yunjae.png)로 저장했다. 원정대 카드에는 전체 얼굴 도트를 보여주고, 전장에서는 걷거나 뛰는 몸통과 합성한다.
 
 <details>
 <summary>캐릭터별 생성 프롬프트</summary>
@@ -76,7 +76,7 @@ Use case: stylized-concept. Original transparent character portrait sprite for a
 
 ### 전장용 전신 도트
 
-기존 얼굴 도트를 참고해 내장 ImageGen으로 전신 전투 스프라이트를 새로 만들었다. 인트로와 전장에서 같은 세 그림을 사용한다. 얼굴 원본을 같은 비율로 그린 뒤 몸 길이를 줄여, 화면에서 머리와 몸이 같은 높이가 되게 합성한다. 평상시 걷거나 설 때 발과 그림자가 타일에 닿는다. [다민 전신](assets/sprite-damin.png) · [소민 전신](assets/sprite-somin.png) · [윤재 전신](assets/sprite-yunjae.png)
+기존 얼굴 도트를 참고해 내장 ImageGen으로 전신 전투 스프라이트를 새로 만들었다. 인트로와 전장에서 같은 세 그림을 사용한다. 얼굴 원본을 같은 비율로 그린 뒤 몸 길이를 줄여, 화면에서 머리와 몸이 같은 높이가 되게 합성한다. 평상시 걷거나 설 때 발과 그림자가 타일에 닿는다. [다민 전신](../assets/sprite-damin.png) · [소민 전신](../assets/sprite-somin.png) · [윤재 전신](../assets/sprite-yunjae.png)
 
 <details>
 <summary>전신 스프라이트 생성 프롬프트</summary>
@@ -97,7 +97,7 @@ Use case: stylized-concept. Create ONE original full-body standing battle sprite
 
 ## 배경 제작
 
-내장 ImageGen에서 만든 배경은 [스테이지1](assets/forest.png), [스테이지2](assets/river.png), [스테이지3](assets/shrine.png)에 저장했다. 등각 타일과 캐릭터, 효과는 게임이 직접 그린다.
+내장 ImageGen에서 만든 배경은 [숲](../assets/forest.webp), [여울](../assets/river.webp), [사당](../assets/shrine.webp)에 저장했다. 등각 타일과 캐릭터, 효과는 게임이 직접 그린다.
 
 <details>
 <summary>배경별 생성 프롬프트</summary>

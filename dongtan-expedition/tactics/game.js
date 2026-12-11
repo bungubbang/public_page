@@ -24,11 +24,35 @@
     { actor: "y", move: [8, 8], target: [7, 8] },
   ];
   const stageTabs = [...document.querySelectorAll("[data-stage]")];
-  const cleared = new Set();
+  // 클리어한 스테이지는 이 기기에 저장해 두어, 다시 들어와도 이어서 할 수 있게 한다.
+  const CLEARED_KEY = "dongtan-tactics-cleared";
+  const cleared = new Set(loadCleared());
   const heroCards = new Map();
   let state;
   let selectedForButtons = null;
   let journeyStarted = false;
+
+  function loadCleared() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CLEARED_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter(index => Number.isInteger(index) && index >= 0 && index < STAGES.length) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveCleared() {
+    try {
+      localStorage.setItem(CLEARED_KEY, JSON.stringify([...cleared].sort((a, b) => a - b)));
+    } catch {
+      // 저장이 막힌 브라우저에서는 이번 방문 동안만 기억한다.
+    }
+  }
+
+  function nextStageIndex() {
+    for (let index = 0; index < STAGES.length; index += 1) if (!cleared.has(index)) return index;
+    return 0;
+  }
 
   function distance(a, b) {
     return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -101,13 +125,17 @@
   }
 
   function stageTitle(index) {
-    return "스테이지" + (index + 1);
+    return STAGES[index]?.name || "스테이지" + (index + 1);
   }
 
-  function openIntro() {
+  function openIntro(index = nextStageIndex()) {
     journeyStarted = false;
-    cleared.clear();
-    startStage(0);
+    startStage(index);
+    const progress = $("#intro-progress");
+    progress.hidden = cleared.size === 0;
+    progress.textContent = cleared.size === STAGES.length
+      ? "모든 스테이지를 클리어했어요. 메뉴에서 원하는 스테이지를 골라 다시 할 수 있어요."
+      : `지난번에 이어서 ${stageTitle(index)}부터 시작해요.`;
     if (!intro.open) intro.showModal();
   }
 
@@ -221,7 +249,8 @@
     if (state.result) return state.result === "win" ? "스테이지를 클리어했습니다." : "원정대가 잠시 쉬어 갑니다.";
     if (state.phase === "enemy") return "적이 움직이고 있습니다.";
     if (state.autoEnding) return "아군 행동 완료 · 곧 적 턴이 시작됩니다.";
-    if (state.busy) return state.mode ? `${state.selected.name} · ${names[state.mode]}` : "행동 중";
+    // 아래 줄(전투 소식)에 같은 "이름 · 행동"이 나오므로 위 줄은 겹치지 않게 짧게 쓴다.
+    if (state.busy) return state.mode === "move" ? "이동하는 중이에요." : "행동하는 중이에요.";
     const u = state.selected;
     if (!state.mode) {
       if (u.attacked) return `${u.name} · 스킬을 쓰거나 대기하세요.`;
@@ -332,7 +361,8 @@
     const duration = animTime(speed * (path.length - 1));
     const motion = { unit, path, range: options.range, jump: options.jump, aim: options.aim, start: performance.now(), duration };
     current.motion = motion;
-    if (!options.demo) focusCell(path[path.length - 1]);
+    // 카메라가 먼저 도착하지 않고 캐릭터와 같은 속도로 따라가게 한다.
+    if (!options.demo) focusCell(path[path.length - 1], options.jump ? 320 : duration);
     if (!options.jump) addFx("move", path[0], "", 510);
     GameAudio.play(options.jump ? "jump" : "step");
     if (!options.jump) {
@@ -590,6 +620,9 @@
       if (litLantern && finishIfNeeded()) return true;
       const target = nearestAttackTarget(unit);
       if (target) {
+        // 이동과 카메라가 멈춘 뒤 잠깐 쉬었다가 자동 공격해서, 피해 숫자가 화면이 멈춘 다음에 보이게 한다.
+        await wait(animTime(180));
+        if (state !== current) return false;
         const lanternMessage = litLantern ? current.event + " · " : "";
         current.mode = "attack";
         current.event = `${unit.name} · 자동 ${unit.basic}`;
@@ -712,13 +745,16 @@
     state.mode = null;
     state.cursor = null;
     state.hintOverride = "";
-    if (won && !state.demo) cleared.add(state.index);
-    $("#result-label").textContent = won ? `CHAPTER ${state.index + 1} CLEAR` : "다시 도전";
+    if (won && !state.demo) {
+      cleared.add(state.index);
+      saveCleared();
+    }
+    $("#result-label").textContent = won ? `${state.index + 1}번째 스테이지 클리어` : "다시 도전";
     $("#result-title").textContent = won ? stageTitle(state.index) + " 클리어" : "용기를 모을 시간";
     $("#result-description").textContent = won
       ? (!litBoth && state.stage.victoryByDefeat) || state.stage.victory
       : "세 친구가 전장에서 물러났어요. 이 스테이지를 다시 시작할 수 있어요.";
-    $("#result-action").textContent = won && state.index < STAGES.length - 1 ? "다음 스테이지 →" : won ? "원정 다시 시작" : "스테이지 다시 시작";
+    $("#result-action").textContent = won && state.index < STAGES.length - 1 ? `${stageTitle(state.index + 1)}로 →` : won ? "원정 다시 시작" : "스테이지 다시 시작";
     $("#result-dialog").showModal();
     GameAudio.play(won ? "clear" : "loss");
     update();
@@ -1191,8 +1227,25 @@
   $("#result-action").addEventListener("click", () => {
     if (state.result !== "win") startStage(state.index);
     else if (state.index + 1 < STAGES.length) startStage(state.index + 1);
-    else openIntro();
+    else openIntro(0);
   });
+  // 전투 중에 게임 선택으로 나가면 지금 전투가 사라진다는 것을 먼저 묻는다.
+  // 브라우저 확인 창은 앱 안 브라우저에서 막히기도 해서 화면 안 대화상자로 묻는다.
+  const leaveDialog = $("#leave-dialog");
+  let leaveTo = null;
+  for (const link of document.querySelectorAll(".menu-panel a[href='../index.html']")) {
+    link.addEventListener("click", event => {
+      const inBattle = journeyStarted && state && !state.result && !state.demo
+        && (state.round > 1 || state.units.some(unit => unit.side === "ally" && (unit.moved || unit.acted || unit.attacked || unit.skillUsed)));
+      if (!inBattle) return;
+      event.preventDefault();
+      leaveTo = link.href;
+      gameMenu.open = false;
+      leaveDialog.showModal();
+    });
+  }
+  $("#leave-yes").addEventListener("click", () => { if (leaveTo) window.location.href = leaveTo; });
+  $("#leave-no").addEventListener("click", () => leaveDialog.close());
   const gameMenu = $("#game-menu");
   gameMenu.addEventListener("click", event => {
     if (event.target.closest("button")) gameMenu.open = false;
@@ -1216,15 +1269,15 @@
     cameraAnim = 0;
   }
 
-  function glideTo(point) {
+  function glideTo(point, length = 320) {
     stopGlide();
     const fromX = camera.x;
     const fromY = camera.y;
     const start = performance.now();
-    const duration = reducedMotion.matches ? 0 : 320;
+    const duration = reducedMotion.matches ? 0 : Math.max(240, length);
     const step = (now) => {
       const t = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
-      const ease = t * t * (3 - 2 * t);
+      const ease = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       camera.x = fromX + (point.x - fromX) * ease;
       camera.y = fromY + (point.y - fromY) * ease;
       placeCamera();
@@ -1239,12 +1292,12 @@
     if (cell) focusCell(cell);
   }
 
-  function focusCell(cell) {
+  function focusCell(cell, duration) {
     if (!cell || state?.demo) return;
     const zoomIn = camera.overview;
     camera.overview = false;
     if (zoomIn) fitBoard();
-    glideTo(Pixel.point(cell));
+    glideTo(Pixel.point(cell), duration);
   }
 
   function boardFit() {
