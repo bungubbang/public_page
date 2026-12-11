@@ -382,7 +382,7 @@ function resolve(correct, at, now) {
 
 function eventDetail(correct, state) {
   if (correct && mode === "learn") return "통과!";
-  if (correct) return names[run.last.caster] + " · " + skills[run.last.caster] + "로 마지막 타격!";
+  if (correct) return names[run.last.caster] + " · " + withRo(skills[run.last.caster]) + " 마지막 타격!";
   if (mode === "learn") return "다시 골라요";
   const who = run.last.fallen ? names[run.last.fallen] + " 탈락" : "탈락";
   return state.finished ? "오답 · " + who : "오답 · " + who + " · +1 문제";

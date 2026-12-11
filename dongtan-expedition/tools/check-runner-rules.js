@@ -55,5 +55,43 @@ for (const difficulty of ["low", "middle", "high"]) {
   }
 }
 
+// 첫 문제는 매번 같지 않고, 정답 칸도 왼쪽/오른쪽이 섞여야 한다.
+const { start, advance, move, confirm } = context.RunnerRules;
+for (const difficulty of ["low", "middle", "high"]) {
+  const firsts = new Set();
+  const answers = new Set();
+  for (let i = 0; i < 200; i += 1) {
+    const run = start(Math.random, difficulty);
+    firsts.add(run.gate.a + "+" + run.gate.b);
+    answers.add(run.gate.answer);
+  }
+  if (firsts.size < 3) fail(difficulty + " first question barely changes: " + [...firsts].join(" "));
+  if (answers.size !== 2) fail(difficulty + " first answer always on one side");
+
+  // 아무것도 고르지 않고 시간이 다 되면, 서 있던 칸이 정답이어도 오답이다.
+  for (let i = 0; i < 200; i += 1) {
+    const run = start(Math.random, difficulty);
+    const gate = run.gate;
+    if (run.destination !== gate.answer) move(run, gate.answer, gate.startsAt - 1000);
+    const events = advance(run, gate.endsAt);
+    if (events.length !== 1 || events[0].kind !== "wrong" || !events[0].timedOut) {
+      fail(difficulty + " timeout should be a miss " + JSON.stringify(events[0]));
+      break;
+    }
+  }
+  // 직접 고른 정답은 정답이다.
+  for (let i = 0; i < 200; i += 1) {
+    const run = start(Math.random, difficulty);
+    const gate = run.gate;
+    const at = gate.startsAt + 800;
+    if (run.destination !== gate.answer) move(run, gate.answer, at - 1000);
+    const events = confirm(run, at);
+    if (events.length !== 1 || events[0].kind !== "right") {
+      fail(difficulty + " chosen answer not right " + JSON.stringify(events[0]));
+      break;
+    }
+  }
+}
+
 console.log("checked " + checked + " questions, failures " + failures);
 process.exit(failures === 0 ? 0 : 1);

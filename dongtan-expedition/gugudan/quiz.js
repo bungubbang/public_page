@@ -9,12 +9,29 @@ const GugudanQuiz = (() => {
     return steps;
   }
 
+  // 오답은 정답과 짝수/홀수가 같은 경우가 더 많게 만든다.
+  // ±1 오답은 짝수인지 홀수인지만 보고 고를 수 있어서 쓰지 않고,
+  // 같은 단의 옆 칸(±a), 옆 단(±b), 십의 자리 실수(±10)처럼 헷갈리기 쉬운 수를 쓴다.
+  function distractorCandidates(a, b) {
+    const total = a * b;
+    const seen = new Set();
+    const list = [];
+    for (const value of [total - a, total + a, total - b, total + b, total - 10, total + 10]) {
+      if (value >= 1 && Math.abs(value - total) > 1 && !seen.has(value)) {
+        seen.add(value);
+        list.push(value);
+      }
+    }
+    return list;
+  }
+
   function distractorFor(a, b, random) {
     const total = a * b;
-    const choices = [];
-    if (total - 1 >= 1) choices.push(total - 1);
-    choices.push(total + 1);
-    return choices[Math.floor(random() * choices.length)];
+    const all = distractorCandidates(a, b);
+    const same = all.filter((value) => value % 2 === total % 2);
+    const other = all.filter((value) => value % 2 !== total % 2);
+    const pool = same.length && (!other.length || random() < .7) ? same : other;
+    return pool[Math.floor(random() * pool.length)];
   }
 
   const CLEAR_CORRECT = 30;
@@ -148,7 +165,7 @@ const GugudanQuiz = (() => {
   }
 
   return {
-    learnSteps, distractorFor, makeChallenge, createRun, createLearn,
+    learnSteps, distractorFor, distractorCandidates, makeChallenge, createRun, createLearn,
     secondsFor, compareRanks, CLEAR_CORRECT, FAIL_WRONG,
   };
 })();

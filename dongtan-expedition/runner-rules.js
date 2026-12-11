@@ -155,8 +155,6 @@ const RunnerRules = (() => {
   }
 
   function question(stageIndex, number, random = Math.random, mixedAddend, difficulty = "high", step = 0) {
-    if (number === 0 && difficulty === "low") return { a: 1, b: 2, total: 3, options: [4, 3], answer: 1 };
-    if (number === 0) return { a: 3, b: 4, total: 7, options: [6, 7], answer: 1 };
     const mode = MODES[difficulty];
     const [a, b] = operands(mode.levels[stageIndex].rule, random, mixedAddend, step);
     const total = a + b;
@@ -206,16 +204,17 @@ const RunnerRules = (() => {
     return true;
   }
 
-  function resolveGate(run, at, random) {
+  // timedOut: 고르지 않고 시간이 다 됐을 때. 서 있던 칸이 우연히 정답이어도 오답으로 본다.
+  function resolveGate(run, at, random, timedOut = false) {
     const { number, answer, total, options, stageIndex } = run.gate;
     const lane = laneAt(run, at);
-    const correct = lane === answer;
+    const correct = !timedOut && lane === answer;
     const caster = correct ? run.alive[integer(random, 0, run.alive.length - 1)] : null;
     const fallen = correct ? null : run.eliminationOrder.pop();
     if (fallen) run.alive.splice(run.alive.indexOf(fallen), 1);
     if (correct) run.right += 1;
     run.last = { kind: correct ? "right" : "wrong", at, stage: stageIndex, lane,
-      value: options[lane], caster, fallen, total, approach: progress(run.gate, at) };
+      value: options[lane], caster, fallen, total, timedOut, approach: progress(run.gate, at) };
     const next = MODES[run.difficulty].schedule[number + 1];
     if (!run.alive.length) run.outcome = "out";
     else if (!next) run.outcome = "clear";
@@ -229,7 +228,7 @@ const RunnerRules = (() => {
 
   function advance(run, elapsed, random = Math.random) {
     const events = [];
-    while (!run.outcome && elapsed >= run.gate.endsAt) events.push(resolveGate(run, run.gate.endsAt, random));
+    while (!run.outcome && elapsed >= run.gate.endsAt) events.push(resolveGate(run, run.gate.endsAt, random, true));
     return events;
   }
 

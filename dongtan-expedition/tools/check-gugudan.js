@@ -28,6 +28,24 @@ function randomFrom(seed) {
 
 let gapPlus = 0;
 let gapMinus = 0;
+let sameParity = 0;
+let wrongCount = 0;
+
+// 오답은 헷갈리기 쉬운 후보(같은 단 옆 칸, 옆 단, 십의 자리) 중에서만 나오고,
+// ±1처럼 짝수/홀수만 보고 고를 수 있는 오답은 나오지 않아야 한다.
+function checkWrong(item, wrong, key) {
+  wrongCount += 1;
+  if (wrong % 2 === item.total % 2) sameParity += 1;
+  if (!Number.isFinite(wrong) || wrong < 1) fail("wrong value " + key + " " + wrong);
+  if (Math.abs(wrong - item.total) === 1) fail("parity giveaway " + key + " " + wrong);
+  if (!quiz.distractorCandidates(item.a, item.b).includes(wrong)) fail("not a candidate " + key + " " + wrong);
+}
+
+for (let a = 2; a <= 9; a += 1) {
+  for (let b = 1; b <= 9; b += 1) {
+    if (quiz.distractorCandidates(a, b).length === 0) fail("no candidates " + a + "x" + b);
+  }
+}
 for (let run = 0; run < 400; run += 1) {
   const paper = quiz.makeChallenge(randomFrom(run + 1), 30);
   if (paper.length !== 30) fail("count " + paper.length);
@@ -41,9 +59,9 @@ for (let run = 0; run < 400; run += 1) {
     if (!item.options || item.options.length !== 2 || item.options[0] === item.options[1]) fail("options " + key);
     if (!item.options.includes(item.total)) fail("missing answer " + key);
     const wrong = item.options[0] === item.total ? item.options[1] : item.options[0];
-    if (!Number.isFinite(wrong) || wrong < 1 || Math.abs(wrong - item.total) !== 1) fail("gap " + key + " " + wrong);
-    if (wrong === item.total + 1) gapPlus += 1;
-    if (wrong === item.total - 1) gapMinus += 1;
+    checkWrong(item, wrong, key);
+    if (wrong > item.total) gapPlus += 1;
+    if (wrong < item.total) gapMinus += 1;
     if (item.options[item.answer] !== item.total) fail("answer index " + key);
     const seconds = quiz.secondsFor(index);
     if (!(seconds <= 6.2 && seconds >= 3.2)) fail("time " + seconds);
@@ -56,7 +74,7 @@ function checkQuestion(item, key) {
   if (!item.options || item.options.length !== 2 || item.options[0] === item.options[1]) fail("options " + key);
   if (!item.options.includes(item.total)) fail("missing answer " + key);
   const wrong = item.options[0] === item.total ? item.options[1] : item.options[0];
-  if (!Number.isFinite(wrong) || wrong < 1 || Math.abs(wrong - item.total) !== 1) fail("gap " + key + " " + wrong);
+  checkWrong(item, wrong, key);
   if (item.options[item.answer] !== item.total) fail("answer index " + key);
 }
 
@@ -164,6 +182,9 @@ for (let dan = 2; dan <= 9; dan += 1) {
   if (retry.snapshot().trail.length !== 1) fail("trail after one " + dan);
 }
 if (gapPlus === 0 || gapMinus === 0) fail("gap sides +" + gapPlus + " -" + gapMinus);
+// 짝수/홀수만 보고 정답을 고를 수 없도록, 오답의 절반 이상은 정답과 짝홀이 같아야 한다.
+if (sameParity / wrongCount < .5) fail("same parity share " + (sameParity / wrongCount).toFixed(2));
+console.log("same parity share " + (sameParity / wrongCount).toFixed(2));
 
 const clearFast = { cleared: true, time: 40, correct: 30, at: 2 };
 const clearSlow = { cleared: true, time: 50, correct: 30, at: 1 };

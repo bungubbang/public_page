@@ -391,14 +391,14 @@ function showEvent(event) {
   tierFlash.hidden = !(correct && COMBO_MARKS.includes(combo));
   if (correct) {
     const actor = RunnerArt.actors[event.caster];
-    verdictDetail.textContent = actor.name + " · " + actor.skill + "로 마지막 타격!";
+    verdictDetail.textContent = actor.name + " · " + withRo(actor.skill) + " 마지막 타격!";
     comboReadout.hidden = combo < 2;
     comboReadout.textContent = "x" + combo + " 연속";
     playSound(event.caster);
     if (tier > 0) playSound("combo" + tier);
   } else {
     const actor = RunnerArt.actors[event.fallen];
-    verdictDetail.textContent = "오답 · " + actor.name + " 탈락 · 정답 " + event.total;
+    verdictDetail.textContent = (event.timedOut ? "시간 초과" : "오답") + " · " + actor.name + " 탈락 · 정답 " + event.total;
     comboReadout.hidden = !brokeCombo;
     comboReadout.textContent = "콤보 끊김";
     playSound("wrong");
