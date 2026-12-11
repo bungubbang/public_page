@@ -385,8 +385,9 @@ kbd { color: var(--gold); font-family: ui-monospace, monospace; }
 #start-journey { min-width: 200px; min-height: 56px; padding-inline: 28px; font-size: 20px; }
 .intro-progress { color: var(--gold); font-weight: 700; }
 .picker-return { display: inline-block; margin-top: 10px; text-decoration: none; }
-#result-dialog { text-align: center; }
-#result-dialog button { width: max-content; margin: 10px auto 0; }
+#result-dialog, #leave-dialog { text-align: center; }
+#result-dialog button, #leave-dialog button { width: max-content; margin: 10px auto 0; }
+#leave-dialog button { display: block; }
 .result-star, #result-label { color: var(--gold); font-weight: 800; }
 .result-star { font-size: 31px; }
 @media (max-width: 350px) {

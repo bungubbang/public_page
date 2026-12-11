@@ -1230,13 +1230,22 @@
     else openIntro(0);
   });
   // 전투 중에 게임 선택으로 나가면 지금 전투가 사라진다는 것을 먼저 묻는다.
+  // 브라우저 확인 창은 앱 안 브라우저에서 막히기도 해서 화면 안 대화상자로 묻는다.
+  const leaveDialog = $("#leave-dialog");
+  let leaveTo = null;
   for (const link of document.querySelectorAll(".menu-panel a[href='../index.html']")) {
     link.addEventListener("click", event => {
       const inBattle = journeyStarted && state && !state.result && !state.demo
         && (state.round > 1 || state.units.some(unit => unit.side === "ally" && (unit.moved || unit.acted || unit.attacked || unit.skillUsed)));
-      if (inBattle && !window.confirm("지금 하던 전투는 저장되지 않아요. 클리어한 스테이지는 남아요. 게임 선택으로 갈까요?")) event.preventDefault();
+      if (!inBattle) return;
+      event.preventDefault();
+      leaveTo = link.href;
+      gameMenu.open = false;
+      leaveDialog.showModal();
     });
   }
+  $("#leave-yes").addEventListener("click", () => { if (leaveTo) window.location.href = leaveTo; });
+  $("#leave-no").addEventListener("click", () => leaveDialog.close());
   const gameMenu = $("#game-menu");
   gameMenu.addEventListener("click", event => {
     if (event.target.closest("button")) gameMenu.open = false;
