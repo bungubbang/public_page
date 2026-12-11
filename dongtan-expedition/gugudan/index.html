@@ -34,7 +34,7 @@
       <div class="hud-stats">
         <div class="party-wrap">
           <div class="party" id="party" aria-label="원정대 상태"></div>
-          <p class="combo-meter" id="combo-meter" hidden><span class="flame" aria-hidden="true"></span><span id="combo-meter-label">x2</span></p>
+          <p class="combo-meter" id="combo-meter" data-on="false"><span class="flame" aria-hidden="true"></span><span id="combo-meter-label">x2</span></p>
         </div>
         <div class="run-meters">
           <p id="stage-count">구구단</p>
@@ -127,10 +127,11 @@
         <div><p class="time-label">걸린 시간</p><p class="time-result" id="result-time">0.0초</p></div>
       </div>
       <p class="result-detail" id="result-extra" hidden></p>
+      <button type="button" class="primary secondary" id="name-open" hidden>이름 남기기</button>
       <form id="name-form" hidden>
         <label for="runner-name">이름</label>
         <input id="runner-name" maxlength="8" value="원정대" autocomplete="off" enterkeyhint="done">
-        <button type="submit" class="primary" id="save-name">기록하기</button>
+        <button type="submit" class="primary" id="save-name">이름 저장</button>
       </form>
       <ol class="rank-list" id="board"></ol>
       <p class="device-note">이 기기에만 저장돼요. 클리어가 위이고, 클리어끼리는 시간이 짧을수록 상위예요. 실패는 맞힌 수가 많을수록 위예요.</p>

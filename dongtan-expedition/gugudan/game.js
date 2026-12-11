@@ -9,7 +9,7 @@ const LEARN_SECONDS = 7.5;
 const LANE_COMMIT_MS = 1000;
 const COMBO_MARKS = [2, 3, 5, 7, 10];
 const RESULT_DELAY = 900;
-const VERDICT_LIFE = 620;
+const VERDICT_LIFE = 400;
 const names = { j: "다민", s: "소민", y: "윤재" };
 const skills = { j: "별빛 화살", s: "초록빛 마법탄", y: "검파동" };
 const files = { j: "damin", s: "somin", y: "yunjae" };
@@ -35,6 +35,7 @@ const doneDialog = document.querySelector("#done");
 const resultDialog = document.querySelector("#result");
 const nameForm = document.querySelector("#name-form");
 const nameInput = document.querySelector("#runner-name");
+const nameOpen = document.querySelector("#name-open");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const effects = {
@@ -118,9 +119,13 @@ function paintDans() {
     button.dataset.dan = String(dan);
     const title = document.createElement("strong");
     title.textContent = dan + "단";
-    const note = document.createElement("small");
-    note.textContent = done[dan] ? "완료" : "달리기";
-    button.append(title, note);
+    button.append(title);
+    if (done[dan]) {
+      const note = document.createElement("small");
+      note.textContent = "✓ 완료";
+      button.append(note);
+      button.setAttribute("aria-label", dan + "단, 완료");
+    }
     button.addEventListener("click", () => startLearn(dan));
     grid.append(button);
   }
@@ -152,8 +157,10 @@ function paintMembers() {
 function paintTrail() {
   const trail = document.querySelector("#trail");
   const lines = mode === "learn" && deck ? deck.snapshot().trail : [];
-  trail.hidden = lines.length === 0;
-  trail.textContent = lines.join("  ");
+  // 학습모드에서는 처음부터 한 줄 자리를 잡아 두어 식이 쌓일 때 화면이 밀리지 않게 한다.
+  trail.hidden = mode !== "learn";
+  trail.classList.toggle("is-empty", lines.length === 0);
+  trail.textContent = lines.length ? lines.join("  ") : "맞힌 식이 여기에 쌓여요";
 }
 
 function comboTier(n) {
@@ -164,7 +171,8 @@ function comboTier(n) {
 
 function paintCombo() {
   const tier = comboTier(combo);
-  comboMeter.hidden = combo < 2;
+  // 숨길 때도 자리는 남겨 두어 위쪽 표시가 밀리지 않게 한다.
+  comboMeter.dataset.on = String(combo >= 2);
   if (combo >= 2) {
     comboMeter.dataset.tier = String(tier);
     comboMeterLabel.textContent = "x" + combo;
@@ -330,6 +338,7 @@ function finish(outcome, at, now) {
   run.endedAt = at;
   endedOnScreenAt = now;
   laneButtons.forEach((button) => { button.disabled = true; });
+  pauseButton.disabled = true;
 }
 
 function resolve(correct, at, now) {
@@ -396,7 +405,7 @@ function loadBoard() {
     .slice(0, 10);
 }
 
-function paintBoard(board) {
+function paintBoard(board, mine = null) {
   const list = document.querySelector("#board");
   list.replaceChildren();
   if (!board.length) {
@@ -416,6 +425,7 @@ function paintBoard(board) {
     const detail = document.createElement("span");
     detail.className = "rank-detail";
     detail.textContent = (entry.cleared ? "클리어" : entry.correct + "문제") + " · " + formatTime(entry.time);
+    if (mine && sameEntry(entry, mine)) item.classList.add("is-mine");
     item.append(number, name, detail);
     list.append(item);
   });
@@ -441,33 +451,44 @@ function showResult() {
   const entry = { cleared, time, correct: correctCount, at: Date.now(), name: "원정대" };
   const board = loadBoard();
   const worst = board[Math.min(9, board.length - 1)];
-  const qualifies = board.length < 10 || GugudanQuiz.compareRanks(entry, worst) < 0;
+  // 한 문제도 못 맞힌 판은 순위표에 올리지 않는다.
+  const qualifies = correctCount > 0 && (board.length < 10 || GugudanQuiz.compareRanks(entry, worst) < 0);
+  if (correctCount === 0) document.querySelector("#result-title").textContent = "다시 도전해 봐요";
   pending = qualifies ? entry : null;
-  saved = !qualifies;
-  const badge = document.querySelector("#rank-badge");
+  saved = false;
+  nameForm.hidden = true;
+  nameOpen.hidden = !qualifies;
+  document.querySelector("#rank-badge").hidden = true;
   if (qualifies) {
-    const rank = board.concat(entry).sort(GugudanQuiz.compareRanks).indexOf(entry) + 1;
-    badge.hidden = false;
-    badge.textContent = rank === 1 ? "신기록 · 1위" : rank + "위";
-    nameForm.hidden = false;
     nameInput.value = "원정대";
-  } else {
-    badge.hidden = true;
-    nameForm.hidden = true;
-  }
-  paintBoard(board);
+    // 결과가 나오는 순간 "원정대" 이름으로 바로 순위표에 넣는다. 이름은 나중에 바꿀 수 있다.
+    commitScore();
+  } else paintBoard(board);
   setRunControls(false);
   show(resultDialog);
+  // 이름 입력칸에 바로 포커스를 주면 휴대폰 키보드가 튀어나와 결과를 가린다.
+  document.querySelector("#retry").focus();
+}
+
+function sameEntry(a, b) {
+  return a.at === b.at && a.time === b.time && a.correct === b.correct;
 }
 
 function commitScore() {
-  if (!pending || saved) return;
-  pending.name = cleanName(nameInput.value);
-  const board = loadBoard().concat(pending).sort(GugudanQuiz.compareRanks).slice(0, 10);
+  if (!pending) return;
+  if (!nameForm.hidden) pending.name = cleanName(nameInput.value);
+  let board = loadBoard();
+  const stored = board.find((item) => sameEntry(item, pending));
+  if (stored) stored.name = pending.name;
+  else if (!saved) board = board.concat(pending).sort(GugudanQuiz.compareRanks).slice(0, 10);
   writeStore(BOARD_KEY, board);
   saved = true;
   nameForm.hidden = true;
-  paintBoard(board);
+  const rank = board.findIndex((item) => sameEntry(item, pending)) + 1;
+  const badge = document.querySelector("#rank-badge");
+  badge.hidden = rank < 1;
+  if (rank >= 1) badge.textContent = rank === 1 ? "신기록 · 1위" : rank + "위";
+  paintBoard(board, pending);
 }
 
 function requestFrame() {
@@ -508,6 +529,7 @@ function clearCountdown() {
 
 function showPause(kind, count) {
   pauseLayer.hidden = false;
+  pauseLayer.dataset.mode = kind;
   document.querySelector("#pause-heading").hidden = kind === "count";
   document.querySelector("#pause-note").hidden = kind !== "confirm";
   const countEl = document.querySelector("#pause-count");
@@ -525,7 +547,7 @@ function hidePause() {
 }
 
 function pauseRun() {
-  if (!run || resultDialog.open || doneDialog.open) return;
+  if (!run || run.outcome || resultDialog.open || doneDialog.open) return;
   clearCountdown();
   if (hiddenAt === null) {
     hiddenAt = performance.now();
@@ -623,6 +645,11 @@ function prepare(nextMode) {
   hiddenAt = performance.now();
   showPause("count", 3);
   measureTrack();
+  // 3, 2, 1을 세는 동안에도 배경과 원정대가 보이게 한 장 그려 둔다.
+  const stamp = run;
+  const paintStill = () => { if (run === stamp && !run.gate) GugudanArt.paint(track, run, 0, course.dataset.theme); };
+  paintStill();
+  GugudanArt.ready.then(paintStill);
   startCountdown();
 }
 
@@ -682,6 +709,12 @@ nameForm.addEventListener("submit", (event) => {
   event.preventDefault();
   commitScore();
 });
+nameOpen.addEventListener("click", () => {
+  nameOpen.hidden = true;
+  nameForm.hidden = false;
+  nameInput.focus();
+  nameInput.select();
+});
 pauseButton.addEventListener("click", pauseRun);
 document.querySelector("#resume-run").addEventListener("click", startCountdown);
 document.querySelector("#pause-home").addEventListener("click", () => {
@@ -694,6 +727,8 @@ document.querySelector("#home-no").addEventListener("click", () => {
   showPause("menu");
 });
 document.querySelector("#home-toggle").addEventListener("click", () => {
+  // 판이 막 끝나 결과 화면을 기다리는 중이면 무시한다.
+  if (run && run.outcome && endedOnScreenAt !== null && !doneDialog.open && !resultDialog.open) return;
   if (run && !run.outcome && !modeDialog.open && !danDialog.open && !doneDialog.open && !resultDialog.open) {
     if (hiddenAt === null) pauseRun();
     pauseState = "confirm";
